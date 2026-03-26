@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} - 云资源运维后台</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=skyblue20260318n">
+</head>
+<body data-expire-threshold="{{ expire_threshold_days|default(30) }}">
+  {% if is_authenticated %}
+  {% set current_path = request.url.path %}
+  <div class="drawer-overlay" data-drawer-close="1"></div>
+  <div class="layout" id="layoutRoot">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-left">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div class="brand-text">
+            <div class="brand-title">云资源运维后台</div>
+            <div class="brand-subtitle">Modern Ops Console</div>
+          </div>
+        </div>
+        <button id="sidebarToggle" class="btn btn-ghost btn-icon" type="button" aria-label="收起或展开侧边栏">☰</button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="主导航">
+        <a class="nav-link{% if current_path == '/' %} active{% endif %}" href="/">
+          <span class="nav-icon" aria-hidden="true">▣</span><span class="nav-text">总览</span>
+        </a>
+        <a class="nav-link{% if current_path.startswith('/assets') and not (current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts')) %} active{% endif %}" href="/assets">
+          <span class="nav-icon" aria-hidden="true">◈</span><span class="nav-text">资产中心</span>
+        </a>
+        {% if is_admin %}
+        <a class="nav-link{% if current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts') %} active{% endif %}" href="/assets/config">
+          <span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">资产与通知配置</span>
+        </a>
+        <a class="nav-link{% if current_path.startswith('/reports') %} active{% endif %}" href="/reports">
+          <span class="nav-icon" aria-hidden="true">✦</span><span class="nav-text">周报通知</span>
+        </a>
+        <a class="nav-link{% if current_path.startswith('/config') %} active{% endif %}" href="/config">
+          <span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-text">系统配置</span>
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <a class="footer-link" href="/logout">退出登录</a>
+      </div>
+    </aside>
+
+    <section class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="drawerToggle" class="btn btn-ghost btn-icon" type="button" aria-label="打开侧边栏">≡</button>
+          <div class="breadcrumb" aria-label="面包屑">
+            <a class="breadcrumb-link" href="/">总览</a>
+            <span class="breadcrumb-sep">/</span>
+            <span class="breadcrumb-current">{{ page_title }}</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="btn btn-ghost btn-icon icon-dot" type="button" aria-label="通知">🔔</button>
+          <button id="layoutWidthToggle" class="btn btn-ghost btn-icon" type="button" aria-label="切换宽屏布局">⤢</button>
+          <span class="user-pill">
+            <span class="avatar" aria-hidden="true">
+              <span class="avatar-inner">{{ (current_user.username or '?')[:1] | upper }}</span>
+            </span>
+            <span class="user-meta">{{ current_user.username }} <span class="user-role">{{ current_user.role }}</span></span>
+          </span>
+          <a class="btn btn-ghost btn-sm" href="/logout">退出</a>
+        </div>
+      </header>
+  {% endif %}
+
+      <main class="container{% if not is_authenticated %} auth-container{% endif %}">
+        {% block content %}{% endblock %}
+      </main>
+
+  {% if is_authenticated %}
+    </section>
+  </div>
+  {% endif %}
+
+  <script src="/static/js/app.js?v=v2"></script>
+</body>
+</html>

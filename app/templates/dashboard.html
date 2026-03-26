@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1 class="page-title">总览</h1>
+    <p class="page-subtitle">一眼掌握余额、资产规模与最近同步状态。</p>
+  </div>
+  <div class="form-inline">
+    <a class="btn btn-primary" href="/assets">进入资产中心</a>
+    {% if is_admin %}
+    <a class="btn btn-ghost" href="/assets/config">配置接入</a>
+    {% endif %}
+    <button class="btn btn-ghost" data-dashboard-edit-toggle="1" type="button">自定义布局</button>
+    <button class="btn btn-ghost" data-dashboard-reset="1" type="button">重置布局</button>
+  </div>
+</section>
+
+<section class="bento" data-dashboard-grid="1" data-dashboard-key="dashboard">
+  {% for item in stats %}
+  <div class="bento-card" data-widget="{{ item.id }}">
+    <div class="bento-label">{{ item.label }}</div>
+    <div class="bento-value">{{ item.value }}</div>
+    {% if item.id == 'stat_account_error_count' %}
+    <div class="bento-meta">启用账号中处于 error 状态的数量；用于快速定位某个账号同步/鉴权问题。</div>
+    {% elif item.id == 'stat_aliyun_account_count' or item.id == 'stat_volcengine_account_count' %}
+    <div class="bento-meta">已接入并启用的云账号数量（可在“资产与通知配置 → 云账号管理”增删与停用）。</div>
+    {% else %}
+    <div class="bento-meta">当前已入库的资产实例总数。</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <div class="bento-card bento-span-12" data-widget="widget_account_overview">
+    <div class="bento-label">账号余额总览</div>
+    <div class="bento-meta">每个云账号的余额与同步状态互不影响；可在“资产与通知配置 → 云账号管理”中设置是否在总览展示。</div>
+    <div class="account-groups" style="margin-top: 12px;">
+      {% for group in account_overview %}
+        <div class="account-group">
+          <div class="account-group-head">
+            <div class="account-group-title">
+              <span class="vendor-icon vendor-{{ group.vendor }}"></span>
+              <span>{{ group.vendor_label }}</span>
+              {% if group.total_accounts and group.total_accounts > 0 %}
+              <span class="muted">共 {{ group.total_accounts }} 个账号</span>
+              {% endif %}
+            </div>
+            {% if group.total_accounts and group.hidden_accounts and group.hidden_accounts > 0 %}
+            <span class="badge badge-soft">已隐藏 {{ group.hidden_accounts }} 个</span>
+            {% endif %}
+          </div>
+
+          {% if group.cards and group.cards|length > 0 %}
+          <div class="vendor-grid">
+            {% for card in group.cards %}
+              <div class="vendor-card" data-balance-key="{{ group.vendor }}:{{ card.account_id }}" data-balance="{{ card.balance or '' }}">
+                <div class="vendor-top">
+                  <div class="vendor-title">
+                    <span class="vendor-icon vendor-{{ group.vendor }}"></span>
+                    <span>{{ card.account_name }}</span>
+                  </div>
+                  <span class="badge badge-soft" data-vendor-status="{{ card.status }}">{{ card.status }}</span>
+                </div>
+                <div class="vendor-balance">
+                  <span class="vendor-balance-label">余额</span>
+                  <span class="vendor-balance-value">{{ card.balance or '--' }}</span>
+                  <span class="vendor-balance-unit">CNY</span>
+                </div>
+                <div class="vendor-meta">{{ card.message }}</div>
+                <div class="vendor-meta">更新时间：{{ card.updated_at }}</div>
+              </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="muted" style="padding: 8px 2px;">该厂商的账号已全部隐藏或暂无可展示账号，请到“资产与通知配置”中开启总览展示。</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if not account_overview %}
+      <div class="muted">暂无账号数据，请先在“资产与通知配置”添加云账号并执行同步。</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-8" data-widget="widget_vendor_states">
+    <div class="bento-label">厂商同步状态</div>
+    <div class="bento-meta">Hover 查看说明；异常会在资产中心进一步标记。</div>
+    <div style="margin-top: 12px" class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>厂商</th>
+            <th>状态</th>
+            <th>说明</th>
+            <th>更新时间</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for name, state in vendor_states.items() %}
+          {% set vendor_label = '阿里云' if name == 'aliyun' else ('火山云' if name == 'volcengine' else name) %}
+          <tr>
+            <td class="cell-strong">{{ vendor_label }}</td>
+            <td><span class="badge badge-soft" data-vendor-status="{{ state.status }}">{{ state.status }}</span></td>
+            <td class="cell-muted">{{ state.message }}</td>
+            <td class="cell-muted">{{ state.updated_at }}</td>
+          </tr>
+        {% endfor %}
+        {% if not vendor_states %}
+          <tr>
+            <td colspan="4" class="cell-empty">暂无同步记录，请先到资产中心执行同步。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-4" data-widget="widget_last_sync">
+    <div class="bento-label">最近同步时间</div>
+    <div class="bento-value">{{ last_sync }}</div>
+    <div class="bento-meta">取各厂商状态更新时间的最大值。</div>
+  </div>
+</section>
+{% endblock %}

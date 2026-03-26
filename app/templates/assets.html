@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1 class="page-title">资产中心</h1>
+    <p class="page-subtitle">同步云厂商实例信息、查看到期与余额风险，并快速定位需要处理的资源。</p>
+  </div>
+  <div class="form-inline">
+    {% if is_admin %}
+    <form class="form-inline" method="post" action="/assets/sync" data-loading-form="1">
+      <select name="vendor" class="input select">
+        <option value="all">全部厂商</option>
+        <option value="aliyun">阿里云</option>
+        <option value="volcengine">火山云</option>
+      </select>
+      <button class="btn btn-primary" type="submit" data-loading-button="1">
+        <span class="btn-label">同步资产</span>
+        <span class="btn-spinner" aria-hidden="true"></span>
+      </button>
+    </form>
+    {% else %}
+    <span class="muted">仅管理员可触发同步。</span>
+    {% endif %}
+    {% if is_admin %}
+    <a class="btn btn-ghost" href="/assets/config">接入配置</a>
+    {% endif %}
+    <button class="btn btn-ghost" data-dashboard-edit-toggle="1" type="button">自定义布局</button>
+    <button class="btn btn-ghost" data-dashboard-reset="1" type="button">重置布局</button>
+  </div>
+</section>
+
+{% if message %}
+{% set is_warn = ('失败' in message) or ('无效' in message) or ('错误' in message) or ('禁止' in message) %}
+<div class="alert{% if is_warn %} alert-warn{% endif %}">{{ message }}</div>
+{% endif %}
+
+<section class="bento" data-dashboard-grid="1" data-dashboard-key="assets" aria-label="资产中心布局">
+  <div class="bento-card" data-widget="assets_stat_total">
+    <div class="bento-label">总实例数</div>
+    <div class="bento-value" data-stat="total">{{ assets|length }}</div>
+    <div class="bento-meta">当前筛选：{{ selected_vendor if selected_vendor else '全部厂商' }}</div>
+  </div>
+
+  <div class="bento-card danger" data-widget="assets_stat_expiring7">
+    <div class="bento-label">即将到期（&le; {{ expire_threshold_days|default(30) }} 天）</div>
+    <div class="bento-value" data-stat="expiring7">—</div>
+    <div class="bento-meta">到期紧迫的实例数量（含已过期将以红色标注）。</div>
+  </div>
+
+  <div class="bento-card warn" data-widget="assets_stat_low_balance">
+    <div class="bento-label">低余额预警</div>
+    <div class="bento-value" data-stat="lowBalance">—</div>
+    <div class="bento-meta">余额 &lt; 50 CNY 的厂商数。</div>
+  </div>
+
+  <div class="bento-card" data-widget="assets_stat_cost">
+    <div class="bento-label">本月预估成本</div>
+    <div class="bento-value">待接入</div>
+    <div class="bento-meta">后续可对接账单/成本中心。</div>
+  </div>
+
+  <div class="bento-card bento-span-12" data-widget="assets_filters">
+    <div class="bento-label">操作与筛选</div>
+    <div class="bento-meta">支持本地搜索与厂商筛选</div>
+    <div class="toolbar" style="margin-top: 12px;">
+      <label class="field">
+        <span class="field-label">搜索</span>
+        <input id="assetSearch" class="input" type="text" placeholder="资源 ID / 名称 / 地域 / 类型 / 状态" autocomplete="off" />
+      </label>
+
+      <div class="form-inline">
+        <select id="assetVendorFilter" class="input select">
+          <option value="" {% if not selected_vendor %}selected{% endif %}>全部厂商</option>
+          <option value="aliyun" {% if selected_vendor == 'aliyun' %}selected{% endif %}>阿里云</option>
+          <option value="volcengine" {% if selected_vendor == 'volcengine' %}selected{% endif %}>火山云</option>
+        </select>
+        <select id="assetAccountFilter" class="input select">
+          <option value="">全部账号</option>
+        </select>
+        <select id="assetTypeFilter" class="input select">
+          <option value="">全部类型</option>
+        </select>
+        <select id="assetStatusFilter" class="input select">
+          <option value="">全部状态</option>
+        </select>
+        <button class="btn btn-ghost" id="assetClearFilters" type="button">清空</button>
+        <button class="btn btn-ghost" id="exportMarkdownBtn" type="button">导出 Markdown</button>
+        <button class="btn btn-ghost" id="exportExcelBtn" type="button">导出 Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-12" data-widget="assets_accounts">
+    <div class="bento-label">账号概览</div>
+    <div class="bento-meta">余额与同步状态（多账号会分别展示）</div>
+    <div class="vendor-grid" style="margin-top: 12px;">
+      {% if cloud_account_states %}
+        {% for state in cloud_account_states %}
+          {% set vendor_key = state.vendor %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          <div class="vendor-card" data-balance-key="{{ vendor_key }}:{{ state.account_id }}" data-balance="{{ state.balance or '' }}">
+            <div class="vendor-top">
+              <div class="vendor-title">
+                <span class="vendor-icon vendor-{{ vendor_key }}"></span>
+                <span>{{ vendor_label }}</span>
+              </div>
+              <span class="badge badge-soft" data-vendor-status="{{ state.status }}">{{ state.status }}</span>
+            </div>
+            <div class="vendor-balance">
+              <span class="vendor-balance-label">{{ state.account_name }}</span>
+              <span class="vendor-balance-value">{{ state.balance or '--' }}</span>
+              <span class="vendor-balance-unit">CNY</span>
+            </div>
+            <div class="vendor-meta">{{ state.message }}</div>
+            <div class="vendor-meta">更新时间：{{ state.updated_at }}</div>
+          </div>
+        {% endfor %}
+      {% else %}
+        {% for name, state in vendor_states.items() %}
+          {% set vendor_key = name %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          <div class="vendor-card" data-balance-key="{{ vendor_key }}:0" data-balance="{{ state.balance or '' }}">
+            <div class="vendor-top">
+              <div class="vendor-title">
+                <span class="vendor-icon vendor-{{ vendor_key }}"></span>
+                <span>{{ vendor_label }}</span>
+              </div>
+              <span class="badge badge-soft" data-vendor-status="{{ state.status }}">{{ state.status }}</span>
+            </div>
+            <div class="vendor-balance">
+              <span class="vendor-balance-label">默认账号</span>
+              <span class="vendor-balance-value">{{ state.balance or '--' }}</span>
+              <span class="vendor-balance-unit">CNY</span>
+            </div>
+            <div class="vendor-meta">{{ state.message }}</div>
+            <div class="vendor-meta">更新时间：{{ state.updated_at }}</div>
+          </div>
+        {% endfor %}
+      {% endif %}
+      {% if not vendor_states and not cloud_account_states %}
+      <div class="vendor-card">
+        <div class="vendor-title">暂无同步记录</div>
+        <div class="vendor-meta">请先执行同步，以生成厂商状态与余额。</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-12" data-widget="assets_table">
+    <div class="bento-label">资产列表</div>
+    <div class="bento-meta">共 <span id="assetCount">{{ assets|length }}</span> 条</div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table class="table table-assets" id="assetsTable">
+        <colgroup>
+          <col data-col="asset" />
+          <col data-col="vendor" />
+          <col data-col="account" />
+          <col data-col="type" />
+          <col data-col="expired" />
+          <col data-col="remaining" />
+          <col data-col="status" />
+          <col data-col="actions" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="col-asset">资产</th>
+            <th class="col-vendor">厂商</th>
+            <th class="col-account">账号</th>
+            <th class="col-type">类型</th>
+            <th class="col-expired">到期时间</th>
+            <th class="col-remaining">剩余</th>
+            <th class="col-status">状态</th>
+            <th class="col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for item in assets %}
+          {% set search_text = (item.name ~ ' ' ~ item.resource_id ~ ' ' ~ item.vendor ~ ' ' ~ item.account_name ~ ' ' ~ item.region ~ ' ' ~ item.resource_type ~ ' ' ~ item.status) %}
+          {% set vendor_key = item.vendor %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          <tr
+            data-search="{{ search_text | lower }}"
+            data-vendor="{{ vendor_key }}"
+            data-account-id="{{ item.account_id }}"
+            data-resource-id="{{ item.resource_id }}"
+            data-name="{{ item.name or '' }}"
+            data-account-name="{{ item.account_name or '' }}"
+            data-region="{{ item.region or '' }}"
+            data-resource-type="{{ item.resource_type or '' }}"
+            data-status="{{ item.status or '' }}"
+            data-expired-at="{{ item.expired_at or '' }}"
+            data-updated-at="{{ item.updated_at or '' }}"
+          >
+            <td class="col-asset" title="{{ (item.name or '-') ~ ' · ' ~ (item.resource_id or '-') }}">
+              <div class="cell-stack">
+                <div class="cell-primary" title="{{ item.name or '-' }}">{{ item.name or '-' }}</div>
+                <div class="cell-secondary" title="{{ item.resource_id }}">{{ item.resource_id }}</div>
+              </div>
+            </td>
+            <td class="cell-strong col-vendor" title="{{ vendor_label }}">{{ vendor_label }}</td>
+            <td class="cell-muted col-account" title="{{ item.account_name or '-' }}">{{ item.account_name or '-' }}</td>
+            <td class="cell-muted col-type" title="{{ (item.resource_type or '-') ~ ' · ' ~ (item.region or '-') }}">
+              <div class="cell-stack">
+                <div class="cell-primary" title="{{ item.resource_type or '-' }}">{{ item.resource_type or '-' }}</div>
+                <div class="cell-secondary" title="{{ item.region or '-' }}">{{ item.region or '-' }}</div>
+              </div>
+            </td>
+            <td class="cell-muted col-expired" title="{{ item.expired_at or '-' }}">
+              <div class="cell-stack">
+                <div class="cell-primary">{{ item.expired_at or '-' }}</div>
+                <div class="cell-secondary">更新：{{ item.updated_at or '-' }}</div>
+              </div>
+            </td>
+            <td class="col-remaining">
+              <span class="badge badge-soft" data-remaining-days>—</span>
+            </td>
+            <td class="col-status">
+              <span class="badge badge-soft" data-risk-badge>—</span>
+              <span class="cell-muted" title="{{ item.status or '-' }}">· {{ item.status or '-' }}</span>
+            </td>
+            <td class="col-actions">
+              <div class="row-actions">
+                <button class="btn btn-ghost btn-sm" type="button" data-asset-detail="1">详情</button>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        {% if not assets %}
+          <tr>
+            <td colspan="8" class="cell-empty">暂无资产数据，请先执行同步。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="assetDetailModal" hidden>
+  <div class="modal-backdrop" data-modal-close="1"></div>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-label="资产详情">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">资产详情</div>
+        <div class="modal-sub" id="assetDetailSub">—</div>
+      </div>
+      <button class="btn btn-ghost btn-icon" type="button" data-modal-close="1" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid" id="assetDetailGrid"></div>
+      <div class="detail-actions">
+        <span id="assetPriceResult" class="muted" style="margin-right:auto;font-size:14px;"></span>
+        <button class="btn btn-ghost" type="button" id="assetQueryPriceBtn" hidden>查询每月单价</button>
+        <a class="btn btn-ghost" id="assetApiLink" href="#" target="_blank" rel="noreferrer">查看 API 详情</a>
+        <button class="btn btn-primary" type="button" id="assetCopyIdBtn" data-copy="">复制资源 ID</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

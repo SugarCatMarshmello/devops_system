@@ -4,283 +4,127 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page_title }} - 云资源运维后台</title>
-  <style>
-    @import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap");
-    :root {
-      --bg: #0b1424;
-      --panel: rgba(16, 34, 56, 0.72);
-      --line: rgba(0, 114, 255, 0.16);
-      --text: #e8f3ff;
-      --primary: #0072ff;
-      --primary-2: #66c7ff;
-      --muted: #b9d4ee;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      color: var(--text);
-      background: var(--bg);
-      min-height: 100vh;
-      overflow-x: hidden;
-      position: relative;
-    }
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(var(--line) 1px, transparent 1px),
-        linear-gradient(90deg, var(--line) 1px, transparent 1px);
-      background-size: 54px 54px;
-      animation: gridMove 16s linear infinite;
-      pointer-events: none;
-      z-index: 0;
-    }
-    body::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(circle at 50% 20%, rgba(0, 114, 255, 0.18), transparent 45%),
-        radial-gradient(circle at 12% 86%, rgba(102, 199, 255, 0.1), transparent 42%);
-      pointer-events: none;
-      z-index: 0;
-    }
-    #particles {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 1;
-    }
-    .page {
-      position: relative;
-      z-index: 2;
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 40px 20px 20px;
-    }
-    .hero {
-      text-align: center;
-      padding: 84px 0 64px;
-    }
-    .hero-title {
-      margin: 0;
-      font-family: "Orbitron", sans-serif;
-      font-size: clamp(34px, 7vw, 72px);
-      background: linear-gradient(90deg, var(--primary), var(--primary-2));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      letter-spacing: 2px;
-      text-shadow: 0 0 16px rgba(0, 114, 255, 0.28);
-    }
-    .hero-sub {
-      margin: 18px auto 32px;
-      max-width: 700px;
-      color: var(--muted);
-      line-height: 1.7;
-      font-size: 16px;
-    }
-    .neon-btn {
-      display: inline-block;
-      padding: 12px 26px;
-      border: 1px solid rgba(0, 114, 255, 0.55);
-      color: var(--text);
-      text-decoration: none;
-      border-radius: 999px;
-      box-shadow: 0 10px 26px rgba(0, 114, 255, 0.16);
-      transition: transform 0.2s ease;
-      background: linear-gradient(135deg, rgba(0, 114, 255, 0.18), rgba(102, 199, 255, 0.1));
-    }
-    .neon-btn:hover {
-      animation: pulse 1.2s infinite;
-      transform: translateY(-1px);
-    }
-    .features {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      margin-bottom: 28px;
-    }
-    .feature {
-      background: var(--panel);
-      border: 1px solid rgba(0, 114, 255, 0.25);
-      border-radius: 12px;
-      padding: 20px;
-      backdrop-filter: blur(2px);
-    }
-    .feature-icon {
-      font-size: 22px;
-      color: var(--primary);
-      margin-bottom: 10px;
-      text-shadow: 0 0 12px rgba(0, 114, 255, 0.35);
-    }
-    .feature h3 {
-      margin: 0 0 8px;
-      font-family: "Orbitron", sans-serif;
-      font-size: 17px;
-    }
-    .feature p {
-      margin: 0;
-      line-height: 1.7;
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .login-panel {
-      max-width: 440px;
-      margin: 0 auto;
-      background: var(--panel);
-      border: 1px solid rgba(0, 114, 255, 0.28);
-      border-radius: 12px;
-      padding: 22px;
-    }
-    .login-panel h2 {
-      margin: 0 0 12px;
-      font-family: "Orbitron", sans-serif;
-      color: var(--text);
-      text-shadow: 0 0 14px rgba(0, 114, 255, 0.24);
-      font-size: 22px;
-    }
-    .alert {
-      background: rgba(255, 82, 122, 0.14);
-      border: 1px solid rgba(255, 82, 122, 0.5);
-      color: #ffc1cf;
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      font-size: 14px;
-    }
-    .form { display: grid; gap: 12px; }
-    .form label { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
-    .form input {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(0, 114, 255, 0.3);
-      background: rgba(11, 20, 36, 0.72);
-      color: var(--text);
-      outline: none;
-    }
-    .form input:focus {
-      border-color: rgba(0, 114, 255, 0.7);
-      box-shadow: 0 0 18px rgba(0, 114, 255, 0.18);
-    }
-    .form button {
-      margin-top: 2px;
-      cursor: pointer;
-      border-radius: 999px;
-      padding: 11px 16px;
-      border: 1px solid rgba(0, 114, 255, 0.55);
-      color: var(--text);
-      background: linear-gradient(135deg, rgba(0, 114, 255, 0.22), rgba(102, 199, 255, 0.12));
-      box-shadow: 0 10px 26px rgba(0, 114, 255, 0.16);
-      font-weight: 700;
-      font-family: "Orbitron", sans-serif;
-      transition: transform 0.2s ease;
-    }
-    .form button:hover { animation: pulse 1.2s infinite; transform: translateY(-1px); }
-    footer {
-      margin-top: 44px;
-      padding: 18px 0 10px;
-      text-align: center;
-      color: var(--muted);
-      border-top: 1px solid rgba(0, 114, 255, 0.2);
-      font-size: 13px;
-    }
-    @keyframes gridMove {
-      from { transform: translateY(0); }
-      to { transform: translateY(54px); }
-    }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 10px 26px rgba(0, 114, 255, 0.16); }
-      50% { box-shadow: 0 14px 34px rgba(0, 114, 255, 0.22); }
-    }
-    @media (max-width: 900px) {
-      .features { grid-template-columns: 1fr; }
-      .hero { padding-top: 68px; }
-    }
-  </style>
-</head>
-<body>
-  <canvas id="particles"></canvas>
-  <main class="page">
-    <section class="hero">
-      <h1 class="hero-title">CYBER OPS CONSOLE</h1>
-      <p class="hero-sub">下一代云资源运维中枢，实时监控资产状态、同步云厂商数据，并为团队提供高效稳定的智能运维体验。</p>
-      <a class="neon-btn" href="#login-form">立即接入控制台</a>
-    </section>
-
-    <section class="features">
-      <article class="feature">
-        <div class="feature-icon">◈</div>
-        <h3>实时监控</h3>
-        <p>全域追踪资产状态与余额数据，异常变化秒级可见，保障业务连续稳定。</p>
-      </article>
-      <article class="feature">
-        <div class="feature-icon">⬡</div>
-        <h3>统一资产视图</h3>
-        <p>多云账号统一纳管，集中展示实例、网络与账单信息，减少跨平台切换成本。</p>
-      </article>
-      <article class="feature">
-        <div class="feature-icon">◎</div>
-        <h3>策略化运维</h3>
-        <p>通过配置驱动自动化同步与操作流程，让日常巡检、修复和审计更可控。</p>
-      </article>
-    </section>
-
-    <section id="login-form" class="login-panel">
-      <h2>登录控制台</h2>
-{% if message %}
-<div class="alert alert-warn">{{ message }}</div>
-{% endif %}
-      <form class="form" method="post">
-        <label>
-          用户名
-          <input type="text" name="username" placeholder="请输入用户名" value="{{ username or '' }}">
-        </label>
-        <label>
-          密码
-          <input type="password" name="password" placeholder="请输入密码">
-        </label>
-        <button type="submit">授权登录</button>
-      </form>
-    </section>
-
-    <footer>© 2026 Cyber Ops Platform · All rights reserved.</footer>
-  </main>
-
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=organic2026b">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=organic2026b">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
   <script>
-    const c = document.getElementById('particles'), g = c.getContext('2d'), ps = [];
-    let w = 0, h = 0;
-    const rs = () => { w = c.width = innerWidth; h = c.height = innerHeight; };
-    rs();
-    addEventListener('resize', rs);
-    addEventListener('mousemove', e => {
-      for (let i = 0; i < 2; i++) ps.push({
-        x: e.clientX, y: e.clientY,
-        vx: (Math.random() - 0.5) * 1.4, vy: (Math.random() - 0.5) * 1.4,
-        a: 1, r: Math.random() * 1.8 + 0.8
-      });
-      if (ps.length > 50) ps.splice(0, ps.length - 50);
-    });
-    const draw = () => {
-      g.clearRect(0, 0, w, h);
-      for (let i = ps.length - 1; i >= 0; i--) {
-        const p = ps[i];
-        p.x += p.vx; p.y += p.vy; p.a -= 0.02; p.r *= 0.992;
-        if (p.a <= 0 || p.r < 0.3) { ps.splice(i, 1); continue; }
-        g.beginPath();
-        g.fillStyle = `rgba(0,114,255,${p.a})`;
-        g.shadowColor = '#0072ff';
-        g.shadowBlur = 12;
-        g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        g.fill();
-      }
-      requestAnimationFrame(draw);
-    };
-    draw();
+    (function(){try{var m=localStorage.getItem("ops_font_sans")||"arial";document.documentElement.setAttribute("data-font-sans",m==="yahei"?"yahei":"arial");}catch(e){document.documentElement.setAttribute("data-font-sans","arial");}})();
   </script>
+  <link rel="stylesheet" href="/static/css/style.css?v=organic2026f">
+</head>
+<body class="auth-body">
+  <div class="auth-page">
+    <header class="auth-topbar">
+      <div class="brand-left">
+        <div class="brand-mark" aria-hidden="true">云</div>
+        <div>
+          <div class="brand-title">云资源运维后台</div>
+          <div class="brand-subtitle">Asset Ledger</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div class="font-switch-pill" role="group" aria-label="界面字体切换" title="切换界面无衬线字体（Arial / 微软雅黑）">
+          <button type="button" class="font-switch-btn active" data-font-choice="arial" aria-pressed="true">Arial</button>
+          <button type="button" class="font-switch-btn" data-font-choice="yahei" aria-pressed="false">雅黑</button>
+        </div>
+        <span class="badge badge-ok">多云资产与财资巡检</span>
+      </div>
+    </header>
+
+    <main class="auth-split">
+      <section class="auth-editorial">
+        <div>
+          <span class="page-eyebrow">Cloud Operations · Organic Ledger</span>
+          <h1 class="auth-display">让云端资产管理，<br>回归清晰与从容</h1>
+        </div>
+        <p class="auth-lead">
+          汇集阿里云、火山云与腾讯云（CVM / 轻量应用服务器）实例账目，自动同步余额与到期节点，并按时将风险摘要与对账周报送达团队。
+        </p>
+
+        <div class="auth-illustration" aria-hidden="true">
+          <svg viewBox="0 0 600 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="600" height="220" rx="24" fill="#faf6f1"/>
+            <path d="M-20 170C80 120 180 190 295 148C410 106 490 158 620 124V240H-20V170Z" fill="#e9e0d4"/>
+            <path d="M-10 190C110 142 215 206 340 166C465 126 530 175 620 156V240H-10V190Z" fill="#8b9d77" fill-opacity="0.24"/>
+            <path d="M398 78C398 52 422 36 448 40C476 44 494 66 490 92C486 118 462 134 434 130C408 126 398 104 398 78Z" fill="#d4a373" fill-opacity="0.45"/>
+            <path d="M96 92C96 76 114 66 134 68C152 70 166 84 162 100C158 116 138 124 118 120C102 116 96 106 96 92Z" fill="#75a191" fill-opacity="0.28"/>
+            <path d="M174 176C174 142 184 118 202 96" stroke="#5c4033" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+            <path d="M188 134C170 124 164 112 166 100C178 104 188 116 188 134Z" fill="#8b9d77" fill-opacity="0.65"/>
+            <path d="M192 122C210 112 220 102 224 88C210 92 198 104 192 122Z" fill="#8b9d77" fill-opacity="0.45"/>
+            <path d="M294 176C294 148 288 128 276 110" stroke="#5c4033" stroke-opacity="0.45" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M286 138C302 128 310 118 312 108C298 112 290 122 286 138Z" fill="#d4a373" fill-opacity="0.6"/>
+          </svg>
+        </div>
+
+        <div class="auth-notes">
+          <article class="auth-note">
+            <span class="badge badge-ok">实时余额</span>
+            <h3>多账号巡检</h3>
+            <p>集中追踪各云账号余额与同步健康度，异常变动清晰可读。</p>
+          </article>
+          <article class="auth-note">
+            <span class="badge badge-soft">财资明细</span>
+            <h3>多周期询价导出</h3>
+            <p>支持阿里云与腾讯云实例月付/年付续费询价，一键生成 Markdown 与 Excel 对账单。</p>
+          </article>
+          <article class="auth-note">
+            <span class="badge badge-lake">定时送达</span>
+            <h3>周报与告警</h3>
+            <p>通过邮件与飞书 Webhook 定时汇总到期风险与资产概览。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="login-form" class="auth-card" aria-labelledby="loginTitle">
+        <span class="badge badge-soft">身份验证</span>
+        <h2 id="loginTitle" class="auth-card-title" style="margin-top: 14px;">登录控制台</h2>
+        <p class="auth-card-sub">请输入管理员或已授权的团队账号凭证。</p>
+
+        {% if message %}
+        <div class="alert alert-warn" role="alert">{{ message }}</div>
+        {% endif %}
+
+        <form class="auth-form" method="post" action="/login" data-loading-form="1">
+          <label class="field">
+            <span class="field-label">用户名</span>
+            <input
+              class="input"
+              type="text"
+              name="username"
+              placeholder="请输入用户名"
+              value="{{ username or '' }}"
+              autocomplete="username"
+              required
+            >
+          </label>
+          <label class="field">
+            <span class="field-label">密码</span>
+            <input
+              class="input"
+              type="password"
+              name="password"
+              placeholder="请输入密码"
+              autocomplete="current-password"
+              required
+            >
+          </label>
+          <button class="btn btn-primary" type="submit" data-loading-button="1">
+            <span class="btn-label">进入控制台</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <footer class="auth-footer">
+      <span>云资源运维后台 · 轻量跨云资产与财资管理系统</span>
+      <span>安全防护已启用 · 连续越权将自动封禁</span>
+    </footer>
+  </div>
+
+  <script src="/static/js/app.js?v=organic2026f"></script>
 </body>
 </html>

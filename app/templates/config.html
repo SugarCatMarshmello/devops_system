@@ -2,8 +2,9 @@
 {% block content %}
 <section class="page-head">
   <div>
+    <span class="page-eyebrow">System Settings</span>
     <h1 class="page-title">系统配置</h1>
-    <p class="page-subtitle">系统级配置（认证 / 数据库 / 调度）。敏感字段留空表示保持不变。</p>
+    <p class="page-subtitle">管理认证密钥、数据库路径、每日调度周期，以及用户权限与安全审计记录。敏感字段留空即保持原值。</p>
   </div>
   <div class="form-inline">
     <a class="btn btn-ghost" href="/assets">资产中心</a>
@@ -12,17 +13,20 @@
 </section>
 
 {% if message %}
-{% set is_warn = ('失败' in message) or ('无效' in message) or ('错误' in message) or ('禁止' in message) %}
-<div class="alert{% if is_warn %} alert-warn{% endif %}">{{ message }}</div>
+{% set is_warn = ('失败' in message) or ('无效' in message) or ('错误' in message) or ('禁止' in message) or ('不能' in message) %}
+<div class="alert{% if is_warn %} alert-warn{% endif %}" role="{% if is_warn %}alert{% else %}status{% endif %}">{{ message }}</div>
 {% endif %}
 
 {% for section in config_form %}
 <form method="post" action="/config" data-loading-form="1">
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ section.name }}</h2>
+      <div>
+        <span class="bento-label">Configuration</span>
+        <h2>{{ section.name }}</h2>
+      </div>
       <div class="panel-actions">
-        <span class="muted">修改后会写入覆盖配置</span>
+        <span class="muted">保存后立即写入覆盖配置与环境变量</span>
         <button class="btn btn-primary btn-sm" type="submit" data-loading-button="1">
           <span class="btn-label">保存此模块</span>
           <span class="btn-spinner" aria-hidden="true"></span>
@@ -35,10 +39,10 @@
         {% set help = (config_help.get(item.key) if config_help else None) %}
         <div class="form-item">
           <div class="form-k">
-            {{ help.title if help and help.title else item.key }}
+            <span>{{ help.title if help and help.title else item.key }}</span>
             <span class="code">{{ item.key }}</span>
             {% if help and help.long %}
-            <span class="help" data-tip="{{ help.long }}">?</span>
+            <span class="help" tabindex="0" role="note" aria-label="{{ help.long }}" data-tip="{{ help.long }}">?</span>
             {% endif %}
           </div>
           <div class="form-v">
@@ -67,7 +71,7 @@
             <div class="hint">{{ help.short }}</div>
             {% endif %}
             {% if item.hint %}
-            <div class="hint">当前：{{ item.hint }}</div>
+            <div class="hint">当前值：{{ item.hint }}</div>
             {% endif %}
           </div>
         </div>
@@ -80,20 +84,23 @@
 
 <section class="panel" id="user-management">
   <div class="panel-head">
-    <h2>用户管理</h2>
+    <div>
+      <span class="bento-label">Access Control</span>
+      <h2>用户管理</h2>
+    </div>
     <div class="panel-actions">
-      <span class="muted">创建 / 封禁 / 解封 / 重置违规</span>
+      <span class="muted">创建账号、封禁与解封，或重置越权计数</span>
     </div>
   </div>
   <div class="panel-body">
-    <form class="form-grid" method="post" action="/users" style="margin-bottom: 14px;">
+    <form class="form-grid" method="post" action="/users" data-loading-form="1" style="margin-bottom: 24px;">
       <div class="form-item">
         <div class="form-k">用户名</div>
-        <div class="form-v"><input class="input" type="text" name="username" placeholder="请输入用户名" /></div>
+        <div class="form-v"><input class="input" type="text" name="username" placeholder="请输入用户名" required /></div>
       </div>
       <div class="form-item">
         <div class="form-k">密码</div>
-        <div class="form-v"><input class="input" type="password" name="password" placeholder="请输入密码" /></div>
+        <div class="form-v"><input class="input" type="password" name="password" placeholder="请输入密码" required /></div>
       </div>
       <div class="form-item">
         <div class="form-k">角色</div>
@@ -104,8 +111,11 @@
           </select>
         </div>
       </div>
-      <div class="form-item" style="display:flex; align-items:flex-end; justify-content:flex-end;">
-        <button class="btn btn-primary" type="submit">创建用户</button>
+      <div class="form-item form-item-actions">
+        <button class="btn btn-primary" type="submit" data-loading-button="1">
+          <span class="btn-label">创建用户</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+        </button>
       </div>
     </form>
 
@@ -134,7 +144,7 @@
               {% endif %}
             </td>
             <td class="cell-mono">{{ user.forbidden_count }}</td>
-            <td class="cell-muted">{{ user.created_at }}</td>
+            <td class="cell-mono">{{ user.created_at }}</td>
             <td>
               <div class="row-actions">
                 {% if user.status == 'banned' %}
@@ -153,6 +163,11 @@
             </td>
           </tr>
         {% endfor %}
+        {% if not user_list %}
+          <tr>
+            <td colspan="6" class="cell-empty">暂无用户记录。</td>
+          </tr>
+        {% endif %}
         </tbody>
       </table>
     </div>
@@ -161,9 +176,12 @@
 
 <section class="panel">
   <div class="panel-head">
-    <h2>最近安全事件</h2>
+    <div>
+      <span class="bento-label">Audit Trail</span>
+      <h2>最近安全事件</h2>
+    </div>
     <div class="panel-actions">
-      <span class="muted">最近 20 条</span>
+      <span class="badge badge-soft">最近 20 条</span>
     </div>
   </div>
   <div class="panel-body">
@@ -185,12 +203,12 @@
             <td class="cell-strong">{{ item.username }}</td>
             <td><span class="badge badge-soft">{{ item.event_type }}</span></td>
             <td class="cell-muted">{{ item.detail }}</td>
-            <td class="cell-muted">{{ item.created_at }}</td>
+            <td class="cell-mono">{{ item.created_at }}</td>
           </tr>
         {% endfor %}
         {% if not security_events %}
           <tr>
-            <td colspan="5" class="cell-empty">暂无安全事件。</td>
+            <td colspan="5" class="cell-empty">暂无安全事件记录，系统运行平稳。</td>
           </tr>
         {% endif %}
         </tbody>

@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <span class="page-eyebrow">Compute &amp; R&amp;D Usage Evidence · 2026.06–2026.12</span>
+    <h1 class="page-title">算力应用与研发服务器日志留存总览</h1>
+    <p class="page-subtitle">
+      集中归档 7 台在用算力应用与研发支撑服务器的<strong>内部运行日志按日量化统计、远端就地脱敏原始日志切片、云监控性能峰值与费用中心租用流水</strong>，形成可交叉核验的工作量证明闭环。
+    </p>
+  </div>
+  <div class="form-inline" style="flex-wrap: wrap; gap: 10px;">
+    {% if is_admin %}
+    <form method="post" action="/logs-overview/collect" data-loading-form="1" style="margin: 0;">
+      <button class="btn btn-primary" type="submit" data-loading-button="1">
+        <span class="btn-label">一键拉取 7 台服务器脱敏日志归档</span>
+        <span class="btn-spinner" aria-hidden="true"></span>
+      </button>
+    </form>
+    {% endif %}
+    <a class="btn btn-ghost" href="/api/ledger/logs/export-zip">打包下载审计交付 ZIP</a>
+    <a class="btn btn-ghost" href="/api/ledger/logs/export-daily-csv">导出按日统计 CSV</a>
+    {% if dashboard.inventory_exists %}
+    <a class="btn btn-ghost btn-sm" href="/api/ledger/exports/server_logs_inventory_2026H2.md" target="_blank" rel="noopener">查看摸底原始报告</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if message %}
+<div class="alert" role="status">{{ message }}</div>
+{% endif %}
+
+<!-- 四维总览核心指标卡 -->
+<section class="bento" aria-label="日志留存核心指标">
+  <article class="bento-card bento-span-3 bento-surface-static">
+    <div class="bento-label">Covered Servers</div>
+    <div class="bento-value">{{ dashboard.covered_servers }} / {{ dashboard.total_active_servers }} <span style="font-size: 16px;">台</span></div>
+    <div class="bento-meta">在用算力应用与研发服务器 100% 纳入日志集中台账（4 台轻量 + 3 台 CVM）。</div>
+  </article>
+
+  <article class="bento-card bento-span-3 bento-surface-static">
+    <div class="bento-label">Verified Log Volume</div>
+    <div class="bento-value">{{ "{:,}".format(dashboard.grand_total_lines) }}</div>
+    <div class="bento-meta">已核验内部运行日志总行数（涵盖容器、Nginx 网关、后端服务与研发流水线）。</div>
+  </article>
+
+  <article class="bento-card bento-span-3 bento-surface-static">
+    <div class="bento-label">Sanitized Slices</div>
+    <div class="bento-value">{{ dashboard.grand_sample_files }} <span style="font-size: 16px;">份</span> · {{ "{:,}".format(dashboard.grand_sample_lines) }} <span style="font-size: 16px;">行</span></div>
+    <div class="bento-meta">
+      {% if dashboard.grand_sample_files > 0 %}
+        远端就地脱敏原始日志切片已落盘并附 SHA-256 校验，可在线预览与打包交付。
+      {% else %}
+        已载入 7 台摸底存量基线；点击右上角按钮或运行 <code>collect_7servers_logs.bat</code> 即可拉取脱敏样本切片。
+      {% endif %}
+    </div>
+  </article>
+
+  <article class="bento-card bento-span-3 bento-surface-static">
+    <div class="bento-label">Cloud Billing &amp; Window</div>
+    <div class="bento-value">{{ "%.2f"|format(dashboard.total_account_cost_2026h2) }} <span style="font-size: 16px;">CNY</span></div>
+    <div class="bento-meta">2026-06～12 账号账单累计；内部日志跨度 <code>{{ dashboard.global_earliest }} ~ {{ dashboard.global_latest }}</code>。</div>
+  </article>
+
+  <!-- 全集群每日运行日志活跃趋势图 (SVG) -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="organic-chart-head">
+      <div>
+        <div class="bento-label">Cluster Daily Log Footprint</div>
+        <h2 class="bento-heading" style="margin-bottom: 4px;">2026.06–2026.12 算力与研发服务器每日运行日志量趋势</h2>
+        <div class="bento-meta">按日汇总 7 台服务器内部真实运行日志产生量，直观佐证各机器在租用周期内的连续业务承载与研发活跃度。</div>
+      </div>
+      <span class="badge badge-ok">口径：算力应用与研发服务器运行日志</span>
+    </div>
+    <div
+      id="clusterDailyLogSvgWrap"
+      class="organic-svg-wrap"
+      style="margin-top: 16px;"
+      data-daily-series='{{ dashboard.daily_timeline | tojson }}'
+    >
+      {% if not dashboard.has_daily_series %}
+      <div class="organic-empty-note">
+        当前展示的是 7 台服务器全量摸底存量基线。点击上方 <strong>「一键拉取 7 台服务器脱敏日志归档」</strong>（或在项目根目录双击 <code>collect_7servers_logs.bat</code>），约 1～2 分钟即可生成精确到每一天的日志活跃趋势图与脱敏原文切片。
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- TheWake · ModelHub 后端容器（蓝绿部署）专项日志看板 -->
+  {% set bg = dashboard.thewake_bluegreen %}
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="organic-chart-head" style="align-items: flex-start;">
+      <div>
+        <div class="bento-label">TheWake Blue-Green Backend Spotlight · lhins-ow95zy2o</div>
+        <h2 class="bento-heading" style="margin-bottom: 4px;">TheWake 生产机 · <code>modelhub-backend</code> 蓝绿部署后端专项日志</h2>
+        <div class="bento-meta">
+          将 <code>thewake</code> (<code>{{ bg.public_ip or bg.instance_id }}</code>) 上的核心算力调度后端容器从通用 Docker 日志中独立拆分，按 <strong>蓝槽 (A槽 · <code>modelhub-backend</code>)</strong> 与 <strong>绿槽 (B槽 · <code>modelhub-backend-b</code>)</strong> 双实例单独统计与脱敏留存。
+        </div>
+      </div>
+      <div class="form-inline" style="flex-wrap: wrap; gap: 8px;">
+        {% if is_admin %}
+        <form method="post" action="/logs-overview/collect" data-loading-form="1" style="margin: 0;">
+          <input type="hidden" name="only" value="thewake">
+          <button class="btn btn-primary btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">单独同步 TheWake 蓝绿后端日志</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        {% endif %}
+        <a class="btn btn-ghost btn-sm" href="/api/ledger/logs/thewake-modelhub-sample">下载蓝绿专项样本 (.log)</a>
+      </div>
+    </div>
+
+    <!-- 蓝绿双槽流量/日志分布比例条 -->
+    <div class="bg-summary-strip" style="margin-top: 18px;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--color-bark-75);">
+        <span>蓝绿双槽合计：<strong>{{ "{:,}".format(bg.total_lines) }}</strong> 行 · 覆盖跨度 <code>{{ bg.earliest_date }} ~ {{ bg.latest_date }}</code></span>
+        <span>蓝槽占比 <strong>{{ bg.blue_pct }}%</strong> ({{ "{:,}".format(bg.blue_lines) }} 行) · 绿槽占比 <strong>{{ bg.green_pct }}%</strong> ({{ "{:,}".format(bg.green_lines) }} 行)</span>
+      </div>
+      <div class="bg-ratio-bar" aria-hidden="true">
+        <div class="bg-ratio-seg bg-ratio-blue" style="width: {{ bg.blue_pct }}%;"></div>
+        <div class="bg-ratio-seg bg-ratio-green" style="width: {{ bg.green_pct }}%;"></div>
+      </div>
+    </div>
+
+    <!-- 蓝绿槽位明细卡片 -->
+    <div class="bg-slot-grid" style="margin-top: 16px;">
+      {% for slot in bg.slots %}
+      <div class="bg-slot-card {% if slot.slot == 'green' %}is-green{% else %}is-blue{% endif %}">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="badge {% if slot.slot == 'green' %}badge-ok{% else %}badge-lake{% endif %}">{{ slot.slot_label }}</span>
+            <strong class="cell-mono" style="font-size: 15px;">{{ slot.name }}</strong>
+          </div>
+          <span class="cell-secondary cell-mono">{{ slot.status }}</span>
+        </div>
+        <div class="bg-slot-metrics">
+          <div>
+            <div class="detail-k">累计日志行数</div>
+            <div class="detail-v cell-mono">{{ "{:,}".format(slot.total_lines) }} 行</div>
+          </div>
+          <div>
+            <div class="detail-k">覆盖日期区间</div>
+            <div class="detail-v cell-mono">{{ slot.earliest_date or '-' }} ~ {{ slot.latest_date or '-' }}</div>
+          </div>
+          <div>
+            <div class="detail-k">活跃天数 / 运行镜像</div>
+            <div class="detail-v cell-mono">{{ slot.active_days }} 天 · {{ slot.image }}</div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+      {% if not bg.slots %}
+      <div class="organic-empty-note">暂未检测到 modelhub-backend 蓝绿容器记录，请点击右上角「单独同步 TheWake 蓝绿后端日志」进行提取。</div>
+      {% endif %}
+    </div>
+
+    <!-- 页内直接过滤阅读器（支持按蓝槽 / 绿槽 / 关键词实时筛选） -->
+    <div style="margin-top: 18px;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;" id="mhBgSlotTabs">
+          <button type="button" class="log-tab-btn active" data-mh-slot-filter="all">全部蓝绿日志 ({{ bg.sample_lines_count }}行)</button>
+          <button type="button" class="log-tab-btn" data-mh-slot-filter="蓝槽">仅看蓝槽 (modelhub-backend)</button>
+          <button type="button" class="log-tab-btn" data-mh-slot-filter="绿槽">仅看绿槽 (modelhub-backend-b)</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          {% if bg.sha256 %}
+          <span class="cell-secondary cell-mono" title="SHA-256: {{ bg.sha256 }}">SHA256: {{ bg.sha256[:14] }}...</span>
+          {% endif %}
+          <input
+            id="mhBgSearchInput"
+            class="input"
+            type="search"
+            placeholder="过滤路由 / 状态码 / 模型名..."
+            style="min-width: 220px; padding: 7px 14px; font-size: 13px;"
+            aria-label="过滤 ModelHub 蓝绿后端日志"
+          >
+        </div>
+      </div>
+      {% if bg.has_sample_file %}
+      <pre id="mhBlueGreenViewer" class="organic-log-viewer" data-raw-log="{{ bg.sample_text | e }}">{{ bg.sample_text }}</pre>
+      {% else %}
+      <div class="organic-empty-note" style="margin-top: 12px;">
+        已从摸底基线识别出 <code>modelhub-backend</code>（蓝槽 {{ "{:,}".format(bg.blue_lines) }} 行）与 <code>modelhub-backend-b</code>（绿槽 {{ "{:,}".format(bg.green_lines) }} 行）。点击本卡片右上角 <strong>「单独同步 TheWake 蓝绿后端日志」</strong>（约 25 秒），即可将蓝绿双容器专项脱敏日志提取至此处直接翻阅。
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 7 台服务器租用、监控与内部日志留存全景矩阵 -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="bento-label">Master Evidence Matrix</div>
+    <h2 class="bento-heading">七台服务器租用账单、云监控峰值与内部日志留存对照总表</h2>
+    <div class="bento-meta">将云端官方计费/监控指标与机器内部多源运行日志一一对齐；点击「预览脱敏样本」可在线翻阅各机真实脱敏日志原文。</div>
+
+    <div class="table-wrap" style="margin-top: 16px;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>服务器标识 / 角色</th>
+            <th>规格与公网 IP</th>
+            <th>上线日 &amp; 2026H2 账单</th>
+            <th>云监控性能峰值</th>
+            <th>内部日志覆盖与存量</th>
+            <th>已纳入的内部日志源</th>
+            <th>核验与预览</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for s in dashboard.servers %}
+          <tr>
+            <td>
+              <div class="cell-stack">
+                <div class="cell-primary">
+                  <span class="badge badge-lake">{{ s.business_tag or s.name }}</span>
+                </div>
+                <div class="cell-secondary cell-mono">{{ s.instance_id }} · {{ s.name }}</div>
+                {% if s.business_desc %}
+                <div class="cell-secondary">{{ s.business_desc }}</div>
+                {% endif %}
+              </div>
+            </td>
+            <td class="cell-mono">
+              <div class="cell-stack">
+                <div class="cell-primary">{{ (s.product_type or '-')|upper }} · {{ s.cpu or '-' }}C{{ s.mem or '-' }}G</div>
+                <div class="cell-secondary">{{ s.public_ip or '-' }} ({{ s.region }})</div>
+              </div>
+            </td>
+            <td class="cell-mono">
+              <div class="cell-stack">
+                <div class="cell-primary">上线 {{ s.created_date }}</div>
+                <div class="cell-secondary">累计 {{ "%.2f"|format(s.total_cost_2026h2) }} CNY</div>
+              </div>
+            </td>
+            <td class="cell-mono">
+              <div class="cell-stack">
+                <div class="cell-primary">
+                  CPU {{ "%.1f%%"|format(s.peak_cpu) if s.peak_cpu is not none else "--" }}
+                </div>
+                <div class="cell-secondary">
+                  出带宽 {{ "%.2f Mbps"|format(s.peak_bw_mbps) if s.peak_bw_mbps is not none else "--" }}
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="cell-stack">
+                <div class="cell-primary cell-mono">
+                  {{ "{:,}".format(s.log_total_lines) }} 行
+                  {% if s.full_lifecycle_covered %}
+                  <span class="badge badge-ok" style="margin-left: 4px;">覆盖上线期</span>
+                  {% endif %}
+                </div>
+                <div class="cell-secondary cell-mono">
+                  {{ s.log_earliest or '-' }} ~ {{ s.log_latest or '-' }}
+                </div>
+                {% if s.usage_agg %}
+                <div class="cell-secondary">
+                  模型调用 {{ "{:,}".format(s.usage_agg.calls) }} 次 / {{ "{:,}".format(s.usage_agg.tokens) }} Tokens
+                </div>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px; max-width: 310px;">
+                {% for c in s.categories %}
+                <span class="badge {% if c.has_sample %}badge-ok{% else %}badge-soft{% endif %}" title="{{ c.label }}: {{ '{:,}'.format(c.total_lines) }} 行 ({{ c.earliest_date }} ~ {{ c.latest_date }})">
+                  {{ c.category }} · {{ "{:,}".format(c.total_lines) }}
+                </span>
+                {% endfor %}
+                {% if not s.categories %}
+                <span class="cell-muted">待采集</span>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-start;">
+                <button class="btn btn-ghost btn-sm" type="button" data-open-server-logs="{{ s.instance_id }}">
+                  预览脱敏样本 ({{ s.sample_files_count }})
+                </button>
+                <a class="btn btn-ghost btn-sm" href="/streams?open={{ s.instance_id }}">
+                  云监控与账单曲线
+                </a>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 单机内部日志日趋势与脱敏原始日志在线阅读器弹窗 -->
+<div class="modal" id="serverLogsModal" hidden>
+  <div class="modal-backdrop" data-logs-modal-close="1"></div>
+  <div class="modal-dialog modal-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="logsModalTitle">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="logsModalTitle">服务器运行日志留存档案</div>
+        <div class="modal-sub" id="logsModalSub">正在读取单机按日统计与脱敏样本...</div>
+      </div>
+      <button class="btn btn-ghost btn-icon" type="button" data-logs-modal-close="1" aria-label="关闭日志详情">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="organic-chart-box">
+        <div class="bento-label">Single-Server Daily Log Activity</div>
+        <h3 class="organic-section-title">单机 2026.06–2026.12 每日日志产出分布</h3>
+        <div id="logsModalChartStats" class="organic-chart-stats">加载中...</div>
+        <div id="logsModalSvgWrap" class="organic-svg-wrap"></div>
+      </div>
+
+      <div class="organic-subpanel" style="margin-top: 24px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+          <div>
+            <div class="bento-label">Desensitized Raw Log Slices</div>
+            <h3 class="organic-section-title">脱敏原始运行日志抽样切片预览</h3>
+          </div>
+          <div id="logsModalCategoryTabs" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+        </div>
+        <div id="logsModalArchiveMeta" class="bento-meta" style="margin-top: 10px;"></div>
+        <pre id="logsModalSampleViewer" class="organic-log-viewer">正在加载脱敏日志切片...</pre>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from typing import Dict, List
 
-from ..cloud import aliyun, volcengine
+from ..cloud import aliyun, tencent, volcengine
 from ..config import settings
 from ..db import (
     list_cloud_accounts,
@@ -13,6 +13,7 @@ from ..db import (
     save_assets,
     save_cloud_account_state,
     save_vendor_state,
+    upsert_cloud_instances,
 )
 
 
@@ -91,9 +92,26 @@ def _sum_balances(balances: List[str]) -> str:
     return f"{total:.2f}"
 
 
+SUPPORTED_VENDORS = ("aliyun", "volcengine", "tencent")
+
+
+def _is_vendor_env_configured(vendor: str) -> bool:
+    def _ok(val: str) -> bool:
+        raw = (val or "").strip()
+        return bool(raw) and not raw.startswith("<<")
+
+    if vendor == "aliyun":
+        return _ok(settings.aliyun_access_key_id) and _ok(settings.aliyun_access_key_secret)
+    if vendor == "volcengine":
+        return _ok(settings.volcengine_access_key) and _ok(settings.volcengine_secret_key)
+    if vendor == "tencent":
+        return _ok(settings.tencent_secret_id) and _ok(settings.tencent_secret_key)
+    return False
+
+
 def sync_vendor_assets(vendor: str) -> Dict[str, object]:
     vendor = (vendor or "").strip().lower()
-    if vendor not in {"aliyun", "volcengine"}:
+    if vendor not in SUPPORTED_VENDORS:
         raise SyncError(f"不支持的云厂商：{vendor}")
 
     accounts = list_cloud_accounts(vendor=vendor, enabled_only=True)
@@ -121,10 +139,17 @@ def sync_vendor_assets(vendor: str) -> Dict[str, object]:
                     payload = aliyun.fetch_inventory_for_account(
                         access_key_id=access_key, access_key_secret=secret_key, region=region
                     )
+                elif vendor == "tencent":
+                    payload = tencent.fetch_inventory_for_account(
+                        access_key_id=access_key, access_key_secret=secret_key, region=region
+                    )
                 else:
                     payload = volcengine.fetch_inventory_for_account(access_key=access_key, secret_key=secret_key, region=region)
 
-                resources = _normalize_resources(payload.get("resources", []))
+                raw_resources = payload.get("resources", [])
+                if vendor == "tencent" and isinstance(raw_resources, list):
+                    upsert_cloud_instances(instances=raw_resources, account_id=account_id, account_name=account_name)
+                resources = _normalize_resources(raw_resources)
                 save_assets(vendor=vendor, resources=resources, account_id=account_id, account_name=account_name)
 
                 balance = str(payload.get("balance", "--"))
@@ -194,11 +219,19 @@ def sync_vendor_assets(vendor: str) -> Dict[str, object]:
             "results": results,
         }
 
-    fetcher = aliyun.fetch_inventory if vendor == "aliyun" else volcengine.fetch_inventory
+    if vendor == "aliyun":
+        fetcher = aliyun.fetch_inventory
+    elif vendor == "tencent":
+        fetcher = tencent.fetch_inventory
+    else:
+        fetcher = volcengine.fetch_inventory
 
     try:
         payload = fetcher()
-        resources = _normalize_resources(payload.get("resources", []))
+        raw_resources = payload.get("resources", [])
+        if vendor == "tencent" and isinstance(raw_resources, list):
+            upsert_cloud_instances(instances=raw_resources, account_id=0, account_name="默认账号")
+        resources = _normalize_resources(raw_resources)
         save_assets(vendor=vendor, resources=resources, account_id=0, account_name="默认账号")
 
         balance = str(payload.get("balance", "--"))
@@ -242,7 +275,13 @@ def sync_vendor_assets(vendor: str) -> Dict[str, object]:
 
 
 def sync_all_assets() -> Dict[str, object]:
-    results = [sync_vendor_assets("aliyun"), sync_vendor_assets("volcengine")]
+    active_vendors = [
+        v
+        for v in SUPPORTED_VENDORS
+        if list_cloud_accounts(vendor=v, enabled_only=True) or _is_vendor_env_configured(v)
+    ]
+    targets = active_vendors or list(SUPPORTED_VENDORS)
+    results = [sync_vendor_assets(v) for v in targets]
     ok_count = sum(1 for item in results if item["ok"])
     return {
         "ok": ok_count == len(results),

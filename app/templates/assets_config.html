@@ -2,8 +2,9 @@
 {% block content %}
 <section class="page-head">
   <div>
+    <span class="page-eyebrow">Cloud &amp; Notifications</span>
     <h1 class="page-title">资产与通知配置</h1>
-    <p class="page-subtitle">配置云厂商 API、周报策略、邮件与飞书 Webhook（仅管理员可见）。</p>
+    <p class="page-subtitle">维护多云账号凭证、周报策略、邮件服务器与飞书 Webhook（仅管理员可操作）。</p>
   </div>
   <div class="form-inline">
     <a class="btn btn-ghost" href="/assets">返回资产中心</a>
@@ -12,14 +13,17 @@
 
 {% if message %}
 {% set is_warn = ('失败' in message) or ('无效' in message) or ('错误' in message) or ('禁止' in message) %}
-<div class="alert{% if is_warn %} alert-warn{% endif %}">{{ message }}</div>
+<div class="alert{% if is_warn %} alert-warn{% endif %}" role="{% if is_warn %}alert{% else %}status{% endif %}">{{ message }}</div>
 {% endif %}
 
 <section class="panel">
   <div class="panel-head">
-    <h2>云账号管理</h2>
+    <div>
+      <span class="bento-label">Cloud Accounts</span>
+      <h2>{% if edit_account %}编辑云账号：{{ edit_account.account_name }}{% else %}云账号管理{% endif %}</h2>
+    </div>
     <div class="panel-actions">
-      <span class="muted">支持为同一厂商添加多个账号，并在资产列表中标注归属</span>
+      <span class="muted">支持为同一云厂商挂载多个独立账号，并在资产列表中区分归属</span>
     </div>
   </div>
   <div class="panel-body">
@@ -30,6 +34,7 @@
           <select class="input select" name="vendor" {% if edit_account %}disabled{% endif %}>
             <option value="aliyun" {% if edit_account and edit_account.vendor == 'aliyun' %}selected{% endif %}>阿里云</option>
             <option value="volcengine" {% if edit_account and edit_account.vendor == 'volcengine' %}selected{% endif %}>火山云</option>
+            <option value="tencent" {% if edit_account and edit_account.vendor == 'tencent' %}selected{% endif %}>腾讯云</option>
           </select>
           {% if edit_account %}<input type="hidden" name="vendor" value="{{ edit_account.vendor }}" />{% endif %}
           <div class="hint">用于区分不同云厂商的账号集合。</div>
@@ -39,7 +44,7 @@
         <div class="form-k">账号名称</div>
         <div class="form-v">
           <input class="input" name="account_name" placeholder="例如：生产主账号 / 财务账号 / 客户A" value="{{ edit_account.account_name if edit_account else '' }}" required />
-          <div class="hint">会显示在资产列表的“账号”列，务必写清楚归属。</div>
+          <div class="hint">会显示在资产列表的“账号”列，建议清晰标注业务归属。</div>
         </div>
       </div>
       <div class="form-item">
@@ -52,13 +57,14 @@
         <div class="form-k">SecretKey</div>
         <div class="form-v">
           <input class="input" type="password" name="secret_key" placeholder="{% if edit_account %}留空表示不修改当前凭证{% else %}请输入 SecretKey{% endif %}" {% if not edit_account %}required{% endif %} />
-          <div class="hint">会保存到本地数据库，用于同步资产与余额。</div>
+          <div class="hint">仅保存于本地 SQLite 数据库，用于同步资产与余额。</div>
         </div>
       </div>
       <div class="form-item">
         <div class="form-k">Region</div>
         <div class="form-v">
-          <input class="input" name="region" placeholder="例如：cn-hangzhou / cn-beijing" value="{{ edit_account.region if edit_account else '' }}" required />
+          <input class="input" name="region" placeholder="例如：cn-hangzhou / cn-beijing / ap-guangzhou 或 all" value="{{ edit_account.region if edit_account else '' }}" required />
+          <div class="hint">腾讯云支持单地域（如 ap-guangzhou）、逗号多地域，或填 all 自动拉取全部可用地域的 CVM 与 Lighthouse。</div>
         </div>
       </div>
       {% if not edit_account %}
@@ -69,11 +75,11 @@
             <option value="1" selected>展示到总览</option>
             <option value="0">在总览隐藏</option>
           </select>
-          <div class="hint">用于控制该账号是否出现在“总览 → 账号余额总览”。</div>
+          <div class="hint">控制该账号是否展示在“总览 → 账号余额总览”区域。</div>
         </div>
       </div>
       {% endif %}
-      <div class="form-item" style="display:flex; align-items:flex-end; justify-content:flex-end; gap: 10px;">
+      <div class="form-item form-item-actions">
         {% if edit_account %}
         <a class="btn btn-ghost" href="/assets/config">取消编辑</a>
         {% endif %}
@@ -84,23 +90,23 @@
       </div>
     </form>
 
-    <div style="margin-top: 14px" class="table-wrap">
+    <div class="table-wrap" style="margin-top: 24px;">
       <table class="table">
         <thead>
           <tr>
-            <th>ID</th>
+            <th>序号</th>
             <th>厂商</th>
             <th>账号名称</th>
             <th>AccessKey</th>
             <th>Region</th>
-            <th>启用</th>
+            <th>启用状态</th>
             <th>总览展示</th>
             <th>操作</th>
           </tr>
         </thead>
         <tbody>
         {% for acc in cloud_accounts %}
-          {% set vendor_label = '阿里云' if acc.vendor == 'aliyun' else ('火山云' if acc.vendor == 'volcengine' else acc.vendor) %}
+          {% set vendor_label = '阿里云' if acc.vendor == 'aliyun' else ('火山云' if acc.vendor == 'volcengine' else ('腾讯云' if acc.vendor == 'tencent' else acc.vendor)) %}
           <tr>
             <td class="cell-mono">{{ loop.index }}</td>
             <td class="cell-strong">{{ vendor_label }}</td>
@@ -160,7 +166,7 @@
         {% endfor %}
         {% if not cloud_accounts %}
           <tr>
-            <td colspan="8" class="cell-empty">暂无云账号。请先添加账号，然后回到资产中心执行同步。</td>
+            <td colspan="8" class="cell-empty">暂无云账号，请先在上方表单添加账号，随后返回资产中心执行同步。</td>
           </tr>
         {% endif %}
         </tbody>
@@ -173,9 +179,12 @@
 <form method="post" action="/assets/config" data-loading-form="1">
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ section.name }}</h2>
+      <div>
+        <span class="bento-label">Module</span>
+        <h2>{{ section.name }}</h2>
+      </div>
       <div class="panel-actions">
-        <span class="muted">建议按模块逐项配置</span>
+        <span class="muted">按模块分别保存即可生效</span>
         <button class="btn btn-primary btn-sm" type="submit" data-loading-button="1">
           <span class="btn-label">保存此模块</span>
           <span class="btn-spinner" aria-hidden="true"></span>
@@ -188,10 +197,10 @@
         {% set help = (config_help.get(item.key) if config_help else None) %}
         <div class="form-item">
           <div class="form-k">
-            {{ help.title if help and help.title else item.key }}
+            <span>{{ help.title if help and help.title else item.key }}</span>
             <span class="code">{{ item.key }}</span>
             {% if help and help.long %}
-            <span class="help" data-tip="{{ help.long }}">?</span>
+            <span class="help" tabindex="0" role="note" aria-label="{{ help.long }}" data-tip="{{ help.long }}">?</span>
             {% endif %}
           </div>
           <div class="form-v">
@@ -220,7 +229,7 @@
             <div class="hint">{{ help.short }}</div>
             {% endif %}
             {% if item.hint %}
-            <div class="hint">当前：{{ item.hint }}</div>
+            <div class="hint">当前值：{{ item.hint }}</div>
             {% endif %}
           </div>
         </div>

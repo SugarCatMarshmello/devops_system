@@ -228,27 +228,57 @@ def get_instance_bill(
     return data
 
 
+def _format_period_label(period: int, period_unit: str) -> str:
+    if period_unit == "Year":
+        if period == 1:
+            return "年付（1 年）"
+        return f"{period} 年付（{period} 年）"
+    if period == 1:
+        return "月付（1 个月）"
+    if period == 3:
+        return "季付（3 个月）"
+    if period == 6:
+        return "半年付（6 个月）"
+    return f"{period} 个月"
+
+
+def normalize_renewal_period(period: int = 1, period_unit: str = "Month") -> tuple[int, str, int, str]:
+    unit_raw = (period_unit or "Month").strip().lower()
+    if unit_raw in {"year", "years", "y", "年"}:
+        unit = "Year"
+        norm_period = max(1, min(int(period or 1), 5))
+        months = norm_period * 12
+    else:
+        unit = "Month"
+        norm_period = max(1, min(int(period or 1), 9))
+        months = norm_period
+    return norm_period, unit, months, _format_period_label(norm_period, unit)
+
+
 def get_instance_monthly_price(
     resource_id: str,
     resource_type: str = "ecs",
     region: str | None = None,
     access_key_id: str | None = None,
-    access_key_secret: str | None = None
+    access_key_secret: str | None = None,
+    period: int = 1,
+    period_unit: str = "Month",
 ) -> Dict[str, object]:
     """
-    根据资源类型 (ecs/rds) 分别调用对应的 DescribeRenewalPrice
+    根据资源类型 (ecs/rds) 与续费周期 (Month / Year) 分别调用对应的 DescribeRenewalPrice
     """
     effective_region = region if region is not None else settings.aliyun_region
-    
+    norm_period, norm_unit, _, _ = normalize_renewal_period(period=period, period_unit=period_unit)
+
     if resource_type.startswith("rds"):
         endpoint = "https://rds.aliyuncs.com"
         action = "DescribeRenewalPrice"
         version = "2014-08-15"
         params = {
             "DBInstanceId": resource_id,
-            "TimeType": "Month",
-            "UsedTime": "1",
-            "PayType": "Prepaid"
+            "TimeType": norm_unit,
+            "UsedTime": str(norm_period),
+            "PayType": "Prepaid",
         }
     else:
         endpoint = "https://ecs.aliyuncs.com"
@@ -257,10 +287,10 @@ def get_instance_monthly_price(
         params = {
             "ResourceType": "instance",
             "ResourceId": resource_id,
-            "PeriodUnit": "Month",
-            "Period": "1",
+            "PeriodUnit": norm_unit,
+            "Period": str(norm_period),
         }
-        
+
     if _is_configured(effective_region):
         params["RegionId"] = effective_region
 
@@ -273,6 +303,42 @@ def get_instance_monthly_price(
         access_key_secret=access_key_secret,
     )
     return data
+
+
+def get_instance_renewal_price(
+    resource_id: str,
+    resource_type: str = "ecs",
+    region: str | None = None,
+    period: int = 1,
+    period_unit: str = "Month",
+    access_key_id: str | None = None,
+    access_key_secret: str | None = None,
+) -> Dict[str, object]:
+    norm_period, norm_unit, months, period_label = normalize_renewal_period(period=period, period_unit=period_unit)
+    data = get_instance_monthly_price(
+        resource_id=resource_id,
+        resource_type=resource_type,
+        region=region,
+        access_key_id=access_key_id,
+        access_key_secret=access_key_secret,
+        period=norm_period,
+        period_unit=norm_unit,
+    )
+    info = data.get("PriceInfo", {}) if isinstance(data, dict) else {}
+    price = info.get("Price", info) if isinstance(info, dict) else {}
+    orig = price.get("OriginalPrice") if isinstance(price, dict) else None
+    trade = price.get("TradePrice") if isinstance(price, dict) else None
+    currency = str(price.get("Currency") or "CNY") if isinstance(price, dict) else "CNY"
+    return {
+        "original_price": orig,
+        "trade_price": trade,
+        "currency": currency,
+        "period": norm_period,
+        "period_unit": norm_unit,
+        "period_months": months,
+        "period_label": period_label,
+        "raw": data,
+    }
 
 
 def get_domains() -> List[Dict[str, str]]:

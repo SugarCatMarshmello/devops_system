@@ -35,6 +35,19 @@ class Settings(BaseSettings):
     volcengine_secret_key: str = "<<填写>>"
     volcengine_region: str = "<<填写>>"
 
+    tencent_secret_id: str = Field(
+        default="<<填写>>",
+        validation_alias=AliasChoices("TENCENT_SECRET_ID", "TENCENTCLOUD_SECRET_ID"),
+    )
+    tencent_secret_key: str = Field(
+        default="<<填写>>",
+        validation_alias=AliasChoices("TENCENT_SECRET_KEY", "TENCENTCLOUD_SECRET_KEY"),
+    )
+    tencent_region: str = Field(
+        default="<<填写>>",
+        validation_alias=AliasChoices("TENCENT_REGION", "TENCENTCLOUD_REGION"),
+    )
+
     feishu_smtp_host: str = "<<填写>>"
     feishu_smtp_port: int = 587
     feishu_smtp_user: str = "<<填写>>"
@@ -53,6 +66,19 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Shanghai"
 
     database_url: str = "sqlite:///./data/app.db"
+
+    # Tencent Cloud 4-stream integration settings
+    tencent_api_max_qps: int = 40
+    tencent_api_max_retries: int = 5
+    enable_event_fallback: bool = True
+    tencent_webhook_token: str = ""
+
+    # Stream 4: TheWake PostgreSQL read-only usage_records aggregation
+    thewake_pg_dsn: str = ""
+    thewake_pg_table: str = "usage_records"
+    thewake_pg_time_column: str = "created_at"
+    thewake_pg_tokens_column: str = "total_tokens"
+    thewake_ssh_key_path: str = ""
 
 
 settings = Settings()

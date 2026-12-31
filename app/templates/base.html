@@ -4,44 +4,114 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page_title }} - 云资源运维后台</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=skyblue20260318n">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=organic2026b">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=organic2026b">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    (function(){try{var m=localStorage.getItem("ops_font_sans")||"arial";document.documentElement.setAttribute("data-font-sans",m==="yahei"?"yahei":"arial");}catch(e){document.documentElement.setAttribute("data-font-sans","arial");}})();
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css?v=organic2026h">
 </head>
 <body data-expire-threshold="{{ expire_threshold_days|default(30) }}">
   {% if is_authenticated %}
   {% set current_path = request.url.path %}
-  <div class="drawer-overlay" data-drawer-close="1"></div>
+  <div class="drawer-overlay" data-drawer-close="1" aria-hidden="true"></div>
   <div class="layout" id="layoutRoot">
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-left">
-          <div class="brand-mark" aria-hidden="true"></div>
-          <div class="brand-text">
-            <div class="brand-title">云资源运维后台</div>
-            <div class="brand-subtitle">Modern Ops Console</div>
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航">
+      <div>
+        <div class="sidebar-brand">
+          <div class="brand-left">
+            <div class="brand-mark" aria-hidden="true">云</div>
+            <div class="brand-text">
+              <div class="brand-title">云资源运维后台</div>
+              <div class="brand-subtitle">Asset Ledger</div>
+            </div>
           </div>
+          <button id="sidebarToggle" class="btn btn-ghost btn-icon" type="button" aria-label="收起或展开侧边栏" aria-controls="sidebar" aria-expanded="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="14" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+          </button>
         </div>
-        <button id="sidebarToggle" class="btn btn-ghost btn-icon" type="button" aria-label="收起或展开侧边栏">☰</button>
-      </div>
 
-      <nav class="sidebar-nav" aria-label="主导航">
-        <a class="nav-link{% if current_path == '/' %} active{% endif %}" href="/">
-          <span class="nav-icon" aria-hidden="true">▣</span><span class="nav-text">总览</span>
-        </a>
-        <a class="nav-link{% if current_path.startswith('/assets') and not (current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts')) %} active{% endif %}" href="/assets">
-          <span class="nav-icon" aria-hidden="true">◈</span><span class="nav-text">资产中心</span>
-        </a>
-        {% if is_admin %}
-        <a class="nav-link{% if current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts') %} active{% endif %}" href="/assets/config">
-          <span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">资产与通知配置</span>
-        </a>
-        <a class="nav-link{% if current_path.startswith('/reports') %} active{% endif %}" href="/reports">
-          <span class="nav-icon" aria-hidden="true">✦</span><span class="nav-text">周报通知</span>
-        </a>
-        <a class="nav-link{% if current_path.startswith('/config') %} active{% endif %}" href="/config">
-          <span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-text">系统配置</span>
-        </a>
-        {% endif %}
-      </nav>
+        <nav class="sidebar-nav" aria-label="主导航">
+          <div class="nav-section-label">工作台</div>
+          <a class="nav-link{% if current_path == '/' %} active{% endif %}" href="/" {% if current_path == '/' %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 11.5L12 5l8 6.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7.5z"></path>
+                <path d="M9.5 21v-6h5v6"></path>
+              </svg>
+            </span>
+            <span class="nav-text">总览</span>
+          </a>
+          <a class="nav-link{% if current_path.startswith('/assets') and not (current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts')) %} active{% endif %}" href="/assets" {% if current_path.startswith('/assets') and not (current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts')) %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
+                <path d="M12 12l8-4.5"></path>
+                <path d="M12 12v9"></path>
+                <path d="M12 12L4 7.5"></path>
+              </svg>
+            </span>
+            <span class="nav-text">资产中心</span>
+          </a>
+          <a class="nav-link{% if current_path.startswith('/streams') %} active{% endif %}" href="/streams" {% if current_path.startswith('/streams') %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+              </svg>
+            </span>
+            <span class="nav-text">数据流台账</span>
+          </a>
+          <a class="nav-link{% if current_path.startswith('/logs-overview') %} active{% endif %}" href="/logs-overview" {% if current_path.startswith('/logs-overview') %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="8" y1="13" x2="16" y2="13"></line>
+                <line x1="8" y1="17" x2="13" y2="17"></line>
+              </svg>
+            </span>
+            <span class="nav-text">日志留存总览</span>
+          </a>
+
+          {% if is_admin %}
+          <div class="nav-section-label">管理与通知</div>
+          <a class="nav-link{% if current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts') %} active{% endif %}" href="/assets/config" {% if current_path.startswith('/assets/config') or current_path.startswith('/assets/accounts') %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 19a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 16 8.5a4.5 4.5 0 0 1 2 8.5H6z"></path>
+              </svg>
+            </span>
+            <span class="nav-text">资产与通知配置</span>
+          </a>
+          <a class="nav-link{% if current_path.startswith('/reports') %} active{% endif %}" href="/reports" {% if current_path.startswith('/reports') %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z"></path>
+                <path d="M4 8l8 5 8-5"></path>
+              </svg>
+            </span>
+            <span class="nav-text">周报通知</span>
+          </a>
+          <a class="nav-link{% if current_path.startswith('/config') %} active{% endif %}" href="/config" {% if current_path.startswith('/config') %}aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </span>
+            <span class="nav-text">系统配置</span>
+          </a>
+          {% endif %}
+        </nav>
+      </div>
 
       <div class="sidebar-footer">
         <a class="footer-link" href="/logout">退出登录</a>
@@ -51,21 +121,45 @@
     <section class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="drawerToggle" class="btn btn-ghost btn-icon" type="button" aria-label="打开侧边栏">≡</button>
-          <div class="breadcrumb" aria-label="面包屑">
+          <button id="drawerToggle" class="btn btn-ghost btn-icon" type="button" aria-label="打开侧边栏" aria-controls="sidebar" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+          </button>
+          <nav class="breadcrumb" aria-label="面包屑">
             <a class="breadcrumb-link" href="/">总览</a>
-            <span class="breadcrumb-sep">/</span>
+            <span class="breadcrumb-sep" aria-hidden="true">/</span>
             <span class="breadcrumb-current">{{ page_title }}</span>
-          </div>
+          </nav>
         </div>
         <div class="topbar-right">
-          <button class="btn btn-ghost btn-icon icon-dot" type="button" aria-label="通知">🔔</button>
-          <button id="layoutWidthToggle" class="btn btn-ghost btn-icon" type="button" aria-label="切换宽屏布局">⤢</button>
+          {% if is_admin %}
+          <a class="btn btn-ghost btn-icon" href="/reports" title="周报与通知" aria-label="查看周报通知">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+          </a>
+          {% endif %}
+          <div class="font-switch-pill" role="group" aria-label="界面字体切换" title="切换界面无衬线字体（Arial / 微软雅黑）">
+            <button type="button" class="font-switch-btn active" data-font-choice="arial" aria-pressed="true">Arial</button>
+            <button type="button" class="font-switch-btn" data-font-choice="yahei" aria-pressed="false">雅黑</button>
+          </div>
+          <button id="layoutWidthToggle" class="btn btn-ghost btn-icon" type="button" title="切换宽屏视图" aria-label="切换宽屏布局" aria-pressed="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
           <span class="user-pill">
             <span class="avatar" aria-hidden="true">
               <span class="avatar-inner">{{ (current_user.username or '?')[:1] | upper }}</span>
             </span>
-            <span class="user-meta">{{ current_user.username }} <span class="user-role">{{ current_user.role }}</span></span>
+            <span class="user-meta">{{ current_user.username }}<span class="user-role">{{ current_user.role }}</span></span>
           </span>
           <a class="btn btn-ghost btn-sm" href="/logout">退出</a>
         </div>
@@ -81,6 +175,6 @@
   </div>
   {% endif %}
 
-  <script src="/static/js/app.js?v=v2"></script>
+  <script src="/static/js/app.js?v=organic2026h"></script>
 </body>
 </html>

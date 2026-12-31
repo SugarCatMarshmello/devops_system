@@ -18,24 +18,34 @@ from ..db import (
     get_user_brief,
     get_vendor_states,
     get_cloud_account_credentials,
+    list_billing_records,
+    list_business_usage_daily,
     list_cloud_account_states,
     list_cloud_accounts,
+    list_cloud_instances,
     list_assets,
+    list_instance_events,
+    list_latest_instance_metrics_snapshot,
+    list_order_records,
     list_security_events,
     list_users,
     reset_forbidden_count,
     set_cloud_account_enabled,
     set_cloud_account_dashboard_visible,
+    summarize_billing_by_month,
+    summarize_daily_bill_detail,
     update_cloud_account,
     set_config_overrides,
     unban_user,
 )
+from ..scheduler import list_scheduled_jobs
 from ..services.assets import sync_all_assets, sync_vendor_assets
 from ..services.reports import (
     get_weekly_report_history,
     get_weekly_report_preview,
     send_weekly_report,
 )
+from ..services.tencent_streams import SH_TZ, get_streams_overview, run_named_stream_task
 from ..utils import (
     apply_config_overrides,
     build_config_form,
@@ -71,7 +81,12 @@ CLOUD_VENDOR_KEYS: Set[str] = {
     "VOLCENGINE_ACCESS_KEY",
     "VOLCENGINE_SECRET_KEY",
     "VOLCENGINE_REGION",
+    "TENCENT_SECRET_ID",
+    "TENCENT_SECRET_KEY",
+    "TENCENT_REGION",
 }
+
+SUPPORTED_VENDORS: Set[str] = {"aliyun", "volcengine", "tencent"}
 
 ASSET_CONFIG_HELP: Dict[str, Dict[str, str]] = {
     "FEISHU_SMTP_HOST": {"title": "SMTP 主机", "short": "例如 smtp.feishu.cn（用于发送周报邮件）。"},
@@ -118,7 +133,39 @@ SYSTEM_CONFIG_HELP: Dict[str, Dict[str, str]] = {
     "DATABASE_URL": {
         "title": "数据库连接地址",
         "short": "例如 sqlite:///data/app.db。修改前请先备份数据。",
-        "long": "该项目默认使用 SQLite。\n修改为新路径会切换到新库，原数据不会自动迁移。",
+        "long": "该项目默认使用 SQLite（已开启 WAL 并发模式）。\n修改为新路径会切换到新库，原数据不会自动迁移。",
+    },
+    "TENCENT_API_MAX_QPS": {
+        "title": "腾讯云全局限速 (QPS)",
+        "short": "客户端全局调用速率上限（默认 40 次/秒，低于官方 50 次/秒配额）。",
+    },
+    "TENCENT_API_MAX_RETRIES": {
+        "title": "腾讯云指数退避重试次数",
+        "short": "遇到 429 / 5xx 或瞬时网络抖动时的最大自动重试次数（默认 5 次）。",
+    },
+    "ENABLE_EVENT_FALLBACK": {
+        "title": "启用事件 5 分钟状态差量轮询",
+        "short": "无公网 HTTPS 回调或轻量事件未覆盖时默认启用（每 5 分钟比对实例状态合成事件）。",
+    },
+    "TENCENT_WEBHOOK_TOKEN": {
+        "title": "EventBridge 回调鉴权令牌",
+        "short": "留空则关闭 /api/tencent/events 外部接收端；配置长随机串后启用常量时间令牌校验。",
+    },
+    "THEWAKE_PG_DSN": {
+        "title": "TheWake PostgreSQL 只读连接串",
+        "short": "用于流 4 只读聚合 usage_records 日业务调用量（强制开启会话级 READ ONLY 保护）。",
+    },
+    "THEWAKE_PG_TABLE": {
+        "title": "业务调用明细表名",
+        "short": "默认 usage_records。",
+    },
+    "THEWAKE_PG_TIME_COLUMN": {
+        "title": "业务调用时间列名",
+        "short": "默认 created_at（支持运行时从 information_schema 自适应识别）。",
+    },
+    "THEWAKE_PG_TOKENS_COLUMN": {
+        "title": "业务调用 Token 列名",
+        "short": "默认 total_tokens（若无单列则自动回退 prompt+completion 求和）。",
     },
 }
 
@@ -290,10 +337,11 @@ def dashboard(request: Request):
         return count
 
     stats = [
-        {"id": "stat_aliyun_account_count", "label": "阿里云账号数", "value": str(_count_vendor_accounts("aliyun"))},
-        {"id": "stat_volcengine_account_count", "label": "火山云账号数", "value": str(_count_vendor_accounts("volcengine"))},
-        {"id": "stat_asset_count", "label": "资产总数", "value": str(len(assets))},
-        {"id": "stat_account_error_count", "label": "异常账号数", "value": str(_count_error_accounts())},
+        {"id": "stat_aliyun_account_count", "label": "阿里云账号数", "value": str(_count_vendor_accounts("aliyun")), "span": "4"},
+        {"id": "stat_volcengine_account_count", "label": "火山云账号数", "value": str(_count_vendor_accounts("volcengine")), "span": "4"},
+        {"id": "stat_tencent_account_count", "label": "腾讯云账号数", "value": str(_count_vendor_accounts("tencent")), "span": "4"},
+        {"id": "stat_asset_count", "label": "资产总数", "value": str(len(assets)), "span": "7"},
+        {"id": "stat_account_error_count", "label": "异常账号数", "value": str(_count_error_accounts()), "span": "5"},
     ]
 
     def _vendor_label(key: str) -> str:
@@ -301,6 +349,8 @@ def dashboard(request: Request):
             return "阿里云"
         if key == "volcengine":
             return "火山云"
+        if key == "tencent":
+            return "腾讯云"
         return key
 
     account_mode = bool(cloud_accounts)
@@ -362,13 +412,22 @@ def assets_page(request: Request, vendor: str = ""):
         return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
 
     normalized_vendor = (vendor or "").strip().lower()
-    if normalized_vendor not in {"", "aliyun", "volcengine"}:
+    if normalized_vendor not in {"", *SUPPORTED_VENDORS}:
         normalized_vendor = ""
 
     items = list_assets(vendor=normalized_vendor or None)
     enabled_accounts = list_cloud_accounts(vendor=(normalized_vendor or None), enabled_only=True)
     if enabled_accounts:
         items = [item for item in items if int(item.get("account_id") or 0) != 0]
+
+    tc_ledger_map = {str(x["instance_id"]): x for x in list_cloud_instances(vendor="tencent")}
+    for item in items:
+        if item.get("vendor") == "tencent":
+            meta = tc_ledger_map.get(str(item.get("resource_id") or ""))
+            if meta:
+                item["business_tag"] = meta.get("business_tag") or ""
+                item["business_desc"] = meta.get("business_desc") or ""
+                item["lifecycle_status"] = meta.get("lifecycle_status") or "在用"
 
     cloud_states = list_cloud_account_states(vendor=normalized_vendor or None)
     if enabled_accounts:
@@ -397,7 +456,7 @@ async def assets_sync(request: Request):
     form = await request.form()
     vendor = str(form.get("vendor", "all")).strip().lower()
 
-    if vendor in {"aliyun", "volcengine"}:
+    if vendor in SUPPORTED_VENDORS:
         result = sync_vendor_assets(vendor)
         message = f"{vendor} 同步结果：{result['message']}"
     else:
@@ -405,13 +464,21 @@ async def assets_sync(request: Request):
         success = sum(1 for item in result["results"] if item["ok"])
         message = f"全量同步完成：{success}/{len(result['results'])} 个厂商成功。"
 
-    items = list_assets(vendor=(vendor if vendor in {"aliyun", "volcengine"} else None))
+    items = list_assets(vendor=(vendor if vendor in SUPPORTED_VENDORS else None))
     enabled_accounts = list_cloud_accounts(
-        vendor=(vendor if vendor in {"aliyun", "volcengine"} else None), enabled_only=True
+        vendor=(vendor if vendor in SUPPORTED_VENDORS else None), enabled_only=True
     )
     if enabled_accounts:
         items = [item for item in items if int(item.get("account_id") or 0) != 0]
-    cloud_states = list_cloud_account_states(vendor=(vendor if vendor in {"aliyun", "volcengine"} else None))
+    tc_ledger_map = {str(x["instance_id"]): x for x in list_cloud_instances(vendor="tencent")}
+    for item in items:
+        if item.get("vendor") == "tencent":
+            meta = tc_ledger_map.get(str(item.get("resource_id") or ""))
+            if meta:
+                item["business_tag"] = meta.get("business_tag") or ""
+                item["business_desc"] = meta.get("business_desc") or ""
+                item["lifecycle_status"] = meta.get("lifecycle_status") or "在用"
+    cloud_states = list_cloud_account_states(vendor=(vendor if vendor in SUPPORTED_VENDORS else None))
     if enabled_accounts:
         cloud_states = [state for state in cloud_states if int(state.get("account_id") or 0) != 0]
     return templates.TemplateResponse(
@@ -420,7 +487,7 @@ async def assets_sync(request: Request):
             request,
             page_title="资产中心",
             assets=items,
-            selected_vendor=(vendor if vendor in {"aliyun", "volcengine"} else ""),
+            selected_vendor=(vendor if vendor in SUPPORTED_VENDORS else ""),
             vendor_states=get_vendor_states(),
             cloud_account_states=cloud_states,
             message=message,
@@ -454,12 +521,16 @@ async def cloud_account_create(request: Request):
         "volcengine": "volcengine",
         "volc": "volcengine",
         "火山云": "volcengine",
+        "tencent": "tencent",
+        "tencentcloud": "tencent",
+        "qcloud": "tencent",
+        "腾讯云": "tencent",
     }
     vendor = vendor_map.get(raw_vendor, vendor_map.get(vendor, vendor))
-    if vendor not in {"aliyun", "volcengine"}:
+    if vendor not in SUPPORTED_VENDORS:
         return _render_asset_config_page(
             request,
-            message=f"新增失败：厂商无效（收到：{raw_vendor or '-'}）。目前仅支持 aliyun / volcengine。",
+            message=f"新增失败：厂商无效（收到：{raw_vendor or '-'}）。目前仅支持 aliyun / volcengine / tencent。",
         )
     if not account_name:
         return _render_asset_config_page(request, message="新增失败：请输入账号名称（用于区分不同云账号）。")
@@ -798,3 +869,147 @@ def reset_forbidden_count_action(request: Request, username: str):
 
     result = reset_forbidden_count(username=username)
     return _render_admin_config_page(request, message=result["message"])
+
+
+def _render_streams_page(
+    request: Request,
+    lifecycle: str = "",
+    day: str = "",
+    message: str = "",
+):
+    from datetime import datetime
+    from ..services.tencent_backfill import list_backfill_artifacts
+
+    clean_lifecycle = lifecycle.strip() if lifecycle.strip() in {"在用", "已退租"} else ""
+    selected_day = day.strip()[:10] if day.strip() else datetime.now(SH_TZ).strftime("%Y-%m-%d")
+
+    overview = get_streams_overview()
+    instances = list_cloud_instances(lifecycle_status=clean_lifecycle or None, vendor="tencent")
+    metrics_snap = list_latest_instance_metrics_snapshot(period=300)
+    for inst in instances:
+        inst["metrics"] = metrics_snap.get(str(inst["instance_id"]), {})
+
+    return templates.TemplateResponse(
+        "streams.html",
+        _context(
+            request,
+            page_title="数据流台账",
+            overview=overview,
+            backfill_artifacts=list_backfill_artifacts(),
+            scheduled_jobs=list_scheduled_jobs(),
+            instances=instances,
+            selected_lifecycle=clean_lifecycle,
+            selected_day=selected_day,
+            daily_billing=summarize_daily_bill_detail(day=selected_day),
+            monthly_billing=summarize_billing_by_month(),
+            recent_bills=list_billing_records(limit=30),
+            recent_orders=list_order_records(limit=20),
+            recent_events=list_instance_events(limit=25),
+            usage_daily=list_business_usage_daily(limit=30),
+            message=message,
+        ),
+    )
+
+
+@router.get("/streams")
+def streams_page(request: Request, lifecycle: str = "", day: str = ""):
+    if not _get_user(request):
+        return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
+    return _render_streams_page(request=request, lifecycle=lifecycle, day=day)
+
+
+@router.post("/streams/run")
+async def streams_run_action(request: Request):
+    user = _get_user(request)
+    if not user:
+        return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
+    if not _is_admin(user):
+        return RedirectResponse("/login?reason=forbidden&count=1", status_code=HTTP_303_SEE_OTHER)
+
+    form = await request.form()
+    task_name = str(form.get("task_name", "")).strip()
+    day = str(form.get("day", "")).strip()
+    month = str(form.get("month", "")).strip()
+    res = run_named_stream_task(task_name=task_name, params={"day": day, "month": month})
+
+    if res.get("skipped"):
+        msg = f"任务 [{task_name}] 已跳过：{res.get('message', '')}"
+    elif task_name in {"backfill_2026h2", "backfill", "m5"}:
+        b_info = res.get("billing_and_orders") or {}
+        m_info = res.get("metrics_186d") or {}
+        u_info = res.get("business_usage") or {}
+        err_list = res.get("errors") or []
+        msg = (
+            f"2026H2 历史回填执行完毕：账单汇总 {b_info.get('resource_summary_upserted', 0)} 条（CSV {b_info.get('csv_rows', 0)} 行），"
+            f"186 天日指标 {m_info.get('points_upserted', 0)} 点（跳过已销毁 {len(m_info.get('skipped_destroyed_instances') or [])} 台），"
+            f"业务调用量 {u_info.get('upserted_days', 0)} 天。"
+        )
+        if err_list:
+            msg += f" 部分提示：{'; '.join(str(e) for e in err_list[:2])}"
+    elif res.get("ok") or "has_discrepancy" in res:
+        if "has_discrepancy" in res:
+            flag_txt = "发现金额差异，请核查" if res.get("has_discrepancy") else "账实一致（零误差）"
+            msg = f"月度对账核查 ({res.get('month')}) 完成：{flag_txt}，报告已输出至 {res.get('report_file')}"
+        else:
+            msg = (
+                f"任务 [{task_name}] 执行成功（窗口: {res.get('window') or res.get('months') or '-'}）："
+                f"写入/更新 {res.get('upserted', res.get('synthesized_events', res.get('upserted_days', 0)))} 条记录。"
+            )
+    else:
+        msg = f"任务 [{task_name}] 执行失败：{res.get('error', '未知错误')}"
+
+    return _render_streams_page(request=request, day=day, message=msg)
+
+
+def _render_logs_overview_page(request: Request, message: str = ""):
+    from ..services.server_logs import get_logs_overview_dashboard
+
+    dashboard = get_logs_overview_dashboard()
+    return templates.TemplateResponse(
+        "logs_overview.html",
+        _context(
+            request,
+            page_title="日志留存总览",
+            dashboard=dashboard,
+            message=message,
+        ),
+    )
+
+
+@router.get("/logs-overview")
+def logs_overview_page(request: Request):
+    if not _get_user(request):
+        return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
+    return _render_logs_overview_page(request=request)
+
+
+@router.post("/logs-overview/collect")
+async def logs_overview_collect_action(request: Request):
+    from ..services.server_logs import build_audit_delivery_zip, collect_desensitized_server_logs, export_daily_logs_csv
+
+    user = _get_user(request)
+    if not user:
+        return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
+    if not _is_admin(user):
+        return RedirectResponse("/login?reason=forbidden&count=1", status_code=HTTP_303_SEE_OTHER)
+
+    form = await request.form()
+    only = str(form.get("only", "")).strip()
+    start_date = str(form.get("start_date", "2026-06-01")).strip() or "2026-06-01"
+    end_date = str(form.get("end_date", "2026-12-31")).strip() or "2026-12-31"
+
+    res = collect_desensitized_server_logs(start_date=start_date, end_date=end_date, only=only)
+    export_daily_logs_csv()
+    build_audit_delivery_zip()
+
+    msg = (
+        f"远端只读日志脱敏归档完成：连通 {res.get('reachable_count', 0)}/{res.get('total_servers', 0)} 台服务器，"
+        f"更新按日统计 {res.get('daily_rows_upserted', 0)} 行、脱敏样本包 {res.get('archives_upserted', 0)} 份"
+    )
+    if res.get("thewake_usage_days_upserted"):
+        msg += f"，并同步补齐 TheWake 业务调用量 {res.get('thewake_usage_days_upserted')} 天"
+    msg += "。审计交付 ZIP 已重新生成。"
+    if res.get("errors"):
+        msg += f" 部分提示：{'; '.join(str(e) for e in res['errors'][:2])}"
+
+    return _render_logs_overview_page(request=request, message=msg)

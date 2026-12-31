@@ -2,27 +2,28 @@
 {% block content %}
 <section class="page-head">
   <div>
+    <span class="page-eyebrow">Inventory</span>
     <h1 class="page-title">资产中心</h1>
-    <p class="page-subtitle">同步云厂商实例信息、查看到期与余额风险，并快速定位需要处理的资源。</p>
+    <p class="page-subtitle">同步云厂商实例信息、追踪到期与低余额风险，并按需询价与导出财务对账单。</p>
   </div>
   <div class="form-inline">
     {% if is_admin %}
     <form class="form-inline" method="post" action="/assets/sync" data-loading-form="1">
-      <select name="vendor" class="input select">
+      <select name="vendor" class="input select" aria-label="选择同步厂商">
         <option value="all">全部厂商</option>
         <option value="aliyun">阿里云</option>
         <option value="volcengine">火山云</option>
+        <option value="tencent">腾讯云</option>
       </select>
       <button class="btn btn-primary" type="submit" data-loading-button="1">
         <span class="btn-label">同步资产</span>
         <span class="btn-spinner" aria-hidden="true"></span>
       </button>
     </form>
-    {% else %}
-    <span class="muted">仅管理员可触发同步。</span>
-    {% endif %}
-    {% if is_admin %}
+    <a class="btn btn-ghost" href="/streams">数据流台账（含已退租）</a>
     <a class="btn btn-ghost" href="/assets/config">接入配置</a>
+    {% else %}
+    <span class="badge badge-soft">仅管理员可触发同步</span>
     {% endif %}
     <button class="btn btn-ghost" data-dashboard-edit-toggle="1" type="button">自定义布局</button>
     <button class="btn btn-ghost" data-dashboard-reset="1" type="button">重置布局</button>
@@ -31,77 +32,88 @@
 
 {% if message %}
 {% set is_warn = ('失败' in message) or ('无效' in message) or ('错误' in message) or ('禁止' in message) %}
-<div class="alert{% if is_warn %} alert-warn{% endif %}">{{ message }}</div>
+<div class="alert{% if is_warn %} alert-warn{% endif %}" role="{% if is_warn %}alert{% else %}status{% endif %}">{{ message }}</div>
 {% endif %}
 
 <section class="bento" data-dashboard-grid="1" data-dashboard-key="assets" aria-label="资产中心布局">
   <div class="bento-card" data-widget="assets_stat_total">
     <div class="bento-label">总实例数</div>
     <div class="bento-value" data-stat="total">{{ assets|length }}</div>
-    <div class="bento-meta">当前筛选：{{ selected_vendor if selected_vendor else '全部厂商' }}</div>
+    <div class="bento-meta">当前筛选：{{ '阿里云' if selected_vendor == 'aliyun' else ('火山云' if selected_vendor == 'volcengine' else ('腾讯云' if selected_vendor == 'tencent' else '全部厂商')) }}</div>
   </div>
 
   <div class="bento-card danger" data-widget="assets_stat_expiring7">
     <div class="bento-label">即将到期（&le; {{ expire_threshold_days|default(30) }} 天）</div>
     <div class="bento-value" data-stat="expiring7">—</div>
-    <div class="bento-meta">到期紧迫的实例数量（含已过期将以红色标注）。</div>
+    <div class="bento-meta">到期临近的实例数量，已过期资源将在列表中突出标记。</div>
   </div>
 
   <div class="bento-card warn" data-widget="assets_stat_low_balance">
     <div class="bento-label">低余额预警</div>
     <div class="bento-value" data-stat="lowBalance">—</div>
-    <div class="bento-meta">余额 &lt; 50 CNY 的厂商数。</div>
+    <div class="bento-meta">当前余额低于 50 CNY 的账号数量。</div>
   </div>
 
-  <div class="bento-card" data-widget="assets_stat_cost">
-    <div class="bento-label">本月预估成本</div>
-    <div class="bento-value">待接入</div>
-    <div class="bento-meta">后续可对接账单/成本中心。</div>
+  <div class="bento-card lake" data-widget="assets_stat_cost">
+    <div class="bento-label">续费询价周期</div>
+    <div class="bento-value bento-value-compact">支持月付 / 年付</div>
+    <div class="bento-meta">支持阿里云（ECS/RDS）与腾讯云（CVM/Lighthouse）多周期续费询价与报表导出。</div>
   </div>
 
-  <div class="bento-card bento-span-12" data-widget="assets_filters">
-    <div class="bento-label">操作与筛选</div>
-    <div class="bento-meta">支持本地搜索与厂商筛选</div>
-    <div class="toolbar" style="margin-top: 12px;">
+  <div class="bento-card bento-span-12 bento-surface-static" data-widget="assets_filters">
+    <div class="bento-label">Filter &amp; Export</div>
+    <h2 class="bento-heading">检索与导出</h2>
+    <div class="bento-meta">支持实时本地检索、多维组合筛选，以及按所选续费周期（月付/季付/半年付/年付）导出 Markdown 与 Excel 对账单。</div>
+    <div class="toolbar">
       <label class="field">
-        <span class="field-label">搜索</span>
+        <span class="field-label">关键字搜索</span>
         <input id="assetSearch" class="input" type="text" placeholder="资源 ID / 名称 / 地域 / 类型 / 状态" autocomplete="off" />
       </label>
 
       <div class="form-inline">
-        <select id="assetVendorFilter" class="input select">
+        <select id="assetVendorFilter" class="input select" aria-label="按厂商筛选">
           <option value="" {% if not selected_vendor %}selected{% endif %}>全部厂商</option>
           <option value="aliyun" {% if selected_vendor == 'aliyun' %}selected{% endif %}>阿里云</option>
           <option value="volcengine" {% if selected_vendor == 'volcengine' %}selected{% endif %}>火山云</option>
+          <option value="tencent" {% if selected_vendor == 'tencent' %}selected{% endif %}>腾讯云</option>
         </select>
-        <select id="assetAccountFilter" class="input select">
+        <select id="assetAccountFilter" class="input select" aria-label="按账号筛选">
           <option value="">全部账号</option>
         </select>
-        <select id="assetTypeFilter" class="input select">
+        <select id="assetTypeFilter" class="input select" aria-label="按类型筛选">
           <option value="">全部类型</option>
         </select>
-        <select id="assetStatusFilter" class="input select">
+        <select id="assetStatusFilter" class="input select" aria-label="按状态筛选">
           <option value="">全部状态</option>
         </select>
-        <button class="btn btn-ghost" id="assetClearFilters" type="button">清空</button>
-        <button class="btn btn-ghost" id="exportMarkdownBtn" type="button">导出 Markdown</button>
-        <button class="btn btn-ghost" id="exportExcelBtn" type="button">导出 Excel</button>
+        <button class="btn btn-ghost btn-sm" id="assetClearFilters" type="button">清空筛选</button>
+        <select id="exportPeriodSelect" class="input select select-compact" aria-label="选择导出询价期限">
+          <option value="1:Month" selected>导出按：月付（1 个月）</option>
+          <option value="3:Month">导出按：季付（3 个月）</option>
+          <option value="6:Month">导出按：半年付（6 个月）</option>
+          <option value="1:Year">导出按：年付（1 年）</option>
+          <option value="2:Year">导出按：两年付（2 年）</option>
+          <option value="3:Year">导出按：三年付（3 年）</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" id="exportMarkdownBtn" type="button">导出 Markdown</button>
+        <button class="btn btn-primary btn-sm" id="exportExcelBtn" type="button">导出 Excel</button>
       </div>
     </div>
   </div>
 
-  <div class="bento-card bento-span-12" data-widget="assets_accounts">
-    <div class="bento-label">账号概览</div>
-    <div class="bento-meta">余额与同步状态（多账号会分别展示）</div>
-    <div class="vendor-grid" style="margin-top: 12px;">
+  <div class="bento-card bento-span-12 bento-surface-static" data-widget="assets_accounts">
+    <div class="bento-label">Accounts</div>
+    <h2 class="bento-heading">账号余额与同步概览</h2>
+    <div class="bento-meta">多账号余额与状态独立展示，低于 50 CNY 将自动进入低余额提醒。</div>
+    <div class="vendor-grid" style="margin-top: 20px;">
       {% if cloud_account_states %}
         {% for state in cloud_account_states %}
           {% set vendor_key = state.vendor %}
-          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else ('腾讯云' if vendor_key == 'tencent' else vendor_key)) %}
           <div class="vendor-card" data-balance-key="{{ vendor_key }}:{{ state.account_id }}" data-balance="{{ state.balance or '' }}">
             <div class="vendor-top">
               <div class="vendor-title">
-                <span class="vendor-icon vendor-{{ vendor_key }}"></span>
+                <span class="vendor-icon vendor-{{ vendor_key }}" aria-hidden="true"></span>
                 <span>{{ vendor_label }}</span>
               </div>
               <span class="badge badge-soft" data-vendor-status="{{ state.status }}">{{ state.status }}</span>
@@ -118,11 +130,11 @@
       {% else %}
         {% for name, state in vendor_states.items() %}
           {% set vendor_key = name %}
-          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else ('腾讯云' if vendor_key == 'tencent' else vendor_key)) %}
           <div class="vendor-card" data-balance-key="{{ vendor_key }}:0" data-balance="{{ state.balance or '' }}">
             <div class="vendor-top">
               <div class="vendor-title">
-                <span class="vendor-icon vendor-{{ vendor_key }}"></span>
+                <span class="vendor-icon vendor-{{ vendor_key }}" aria-hidden="true"></span>
                 <span>{{ vendor_label }}</span>
               </div>
               <span class="badge badge-soft" data-vendor-status="{{ state.status }}">{{ state.status }}</span>
@@ -140,16 +152,17 @@
       {% if not vendor_states and not cloud_account_states %}
       <div class="vendor-card">
         <div class="vendor-title">暂无同步记录</div>
-        <div class="vendor-meta">请先执行同步，以生成厂商状态与余额。</div>
+        <div class="vendor-meta">请先执行同步，以获取云厂商状态与可用余额。</div>
       </div>
       {% endif %}
     </div>
   </div>
 
-  <div class="bento-card bento-span-12" data-widget="assets_table">
-    <div class="bento-label">资产列表</div>
-    <div class="bento-meta">共 <span id="assetCount">{{ assets|length }}</span> 条</div>
-    <div class="table-wrap" style="margin-top: 12px;">
+  <div class="bento-card bento-span-12 bento-surface-static" data-widget="assets_table">
+    <div class="bento-label">Asset Ledger</div>
+    <h2 class="bento-heading">资产列表</h2>
+    <div class="bento-meta">当前匹配共 <strong id="assetCount">{{ assets|length }}</strong> 条记录</div>
+    <div class="table-wrap">
       <table class="table table-assets" id="assetsTable">
         <colgroup>
           <col data-col="asset" />
@@ -166,24 +179,28 @@
             <th class="col-asset">资产</th>
             <th class="col-vendor">厂商</th>
             <th class="col-account">账号</th>
-            <th class="col-type">类型</th>
+            <th class="col-type">类型 / 地域</th>
             <th class="col-expired">到期时间</th>
             <th class="col-remaining">剩余</th>
-            <th class="col-status">状态</th>
+            <th class="col-status">风险与状态</th>
             <th class="col-actions">操作</th>
           </tr>
         </thead>
         <tbody>
         {% for item in assets %}
-          {% set search_text = (item.name ~ ' ' ~ item.resource_id ~ ' ' ~ item.vendor ~ ' ' ~ item.account_name ~ ' ' ~ item.region ~ ' ' ~ item.resource_type ~ ' ' ~ item.status) %}
+          {% set b_tag = item.business_tag or '' %}
+          {% set b_desc = item.business_desc or '' %}
+          {% set search_text = (item.name ~ ' ' ~ item.resource_id ~ ' ' ~ item.vendor ~ ' ' ~ item.account_name ~ ' ' ~ item.region ~ ' ' ~ item.resource_type ~ ' ' ~ item.status ~ ' ' ~ b_tag ~ ' ' ~ b_desc) %}
           {% set vendor_key = item.vendor %}
-          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else vendor_key) %}
+          {% set vendor_label = '阿里云' if vendor_key == 'aliyun' else ('火山云' if vendor_key == 'volcengine' else ('腾讯云' if vendor_key == 'tencent' else vendor_key)) %}
           <tr
             data-search="{{ search_text | lower }}"
             data-vendor="{{ vendor_key }}"
             data-account-id="{{ item.account_id }}"
             data-resource-id="{{ item.resource_id }}"
             data-name="{{ item.name or '' }}"
+            data-business-tag="{{ b_tag }}"
+            data-business-desc="{{ b_desc }}"
             data-account-name="{{ item.account_name or '' }}"
             data-region="{{ item.region or '' }}"
             data-resource-type="{{ item.resource_type or '' }}"
@@ -191,10 +208,13 @@
             data-expired-at="{{ item.expired_at or '' }}"
             data-updated-at="{{ item.updated_at or '' }}"
           >
-            <td class="col-asset" title="{{ (item.name or '-') ~ ' · ' ~ (item.resource_id or '-') }}">
+            <td class="col-asset" title="{{ (item.name or '-') ~ ' · ' ~ (item.resource_id or '-') ~ (' · ' ~ b_tag if b_tag else '') }}">
               <div class="cell-stack">
-                <div class="cell-primary" title="{{ item.name or '-' }}">{{ item.name or '-' }}</div>
-                <div class="cell-secondary" title="{{ item.resource_id }}">{{ item.resource_id }}</div>
+                <div class="cell-primary" title="{{ item.name or '-' }}">
+                  {{ item.name or '-' }}
+                  {% if b_tag %}<span class="badge badge-ok" style="margin-left: 6px; padding: 2px 10px; font-size: 12px;">{{ b_tag }}</span>{% endif %}
+                </div>
+                <div class="cell-secondary" title="{{ item.resource_id }}">{{ item.resource_id }}{% if b_desc %} · {{ b_desc }}{% endif %}</div>
               </div>
             </td>
             <td class="cell-strong col-vendor" title="{{ vendor_label }}">{{ vendor_label }}</td>
@@ -225,9 +245,13 @@
             </td>
           </tr>
         {% endfor %}
-        {% if not assets %}
+        {% if assets %}
+          <tr id="assetsEmptyFilterRow" hidden>
+            <td colspan="8" class="cell-empty">没有符合当前筛选条件的资产，请尝试调整关键字或清空筛选。</td>
+          </tr>
+        {% else %}
           <tr>
-            <td colspan="8" class="cell-empty">暂无资产数据，请先执行同步。</td>
+            <td colspan="8" class="cell-empty">暂无资产数据，请先点击右上角“同步资产”拉取云端实例。</td>
           </tr>
         {% endif %}
         </tbody>
@@ -238,21 +262,35 @@
 
 <div class="modal" id="assetDetailModal" hidden>
   <div class="modal-backdrop" data-modal-close="1"></div>
-  <div class="modal-dialog" role="dialog" aria-modal="true" aria-label="资产详情">
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="assetModalTitle">
     <div class="modal-head">
       <div>
-        <div class="modal-title">资产详情</div>
+        <div class="modal-title" id="assetModalTitle">资产详情</div>
         <div class="modal-sub" id="assetDetailSub">—</div>
       </div>
-      <button class="btn btn-ghost btn-icon" type="button" data-modal-close="1" aria-label="关闭">✕</button>
+      <button class="btn btn-ghost btn-icon" type="button" data-modal-close="1" aria-label="关闭详情弹窗">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </button>
     </div>
     <div class="modal-body">
       <div class="detail-grid" id="assetDetailGrid"></div>
       <div class="detail-actions">
-        <span id="assetPriceResult" class="muted" style="margin-right:auto;font-size:14px;"></span>
-        <button class="btn btn-ghost" type="button" id="assetQueryPriceBtn" hidden>查询每月单价</button>
-        <a class="btn btn-ghost" id="assetApiLink" href="#" target="_blank" rel="noreferrer">查看 API 详情</a>
-        <button class="btn btn-primary" type="button" id="assetCopyIdBtn" data-copy="">复制资源 ID</button>
+        <span id="assetPriceResult" class="price-readout" aria-live="polite"></span>
+        <select id="assetPricePeriodSelect" class="input select select-compact" aria-label="选择续费询价期限" hidden>
+          <option value="1:Month" selected>月付（1 个月）</option>
+          <option value="3:Month">季付（3 个月）</option>
+          <option value="6:Month">半年付（6 个月）</option>
+          <option value="1:Year">年付（1 年）</option>
+          <option value="2:Year">两年付（2 年）</option>
+          <option value="3:Year">三年付（3 年）</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" type="button" id="assetQueryPriceBtn" hidden>查询续费价格</button>
+        <a class="btn btn-ghost btn-sm" id="assetStreamDetailLink" href="#" hidden>查看四流曲线与费用</a>
+        <a class="btn btn-ghost btn-sm" id="assetApiLink" href="#" target="_blank" rel="noreferrer">查看 API 详情</a>
+        <button class="btn btn-primary btn-sm" type="button" id="assetCopyIdBtn" data-copy="">复制资源 ID</button>
       </div>
     </div>
   </div>

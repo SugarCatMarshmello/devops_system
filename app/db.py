@@ -164,11 +164,16 @@ class SQLiteAdapter(DatabaseAdapter):
 
     def _connect(self) -> sqlite3.Connection:
         self._ensure_db()
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
     def init_db(self) -> None:
+        from .db_ledger import ensure_tencent_ledger_tables
+
         self._ensure_db()
         self._ensure_config_table()
         self._ensure_users_table()
@@ -178,6 +183,7 @@ class SQLiteAdapter(DatabaseAdapter):
         self._ensure_cloud_accounts_table()
         self._ensure_cloud_account_state_table()
         self._ensure_weekly_reports_table()
+        ensure_tencent_ledger_tables(self._connect)
 
     def _ensure_config_table(self) -> None:
         with self._connect() as conn:
@@ -1285,3 +1291,321 @@ def verify_user(username: str, password: str) -> Optional[Dict[str, str]]:
     if not result.get("ok"):
         return None
     return result["user"]
+
+
+# --- Tencent Cloud 7-table ledger wrappers ---
+
+def upsert_cloud_instances(
+    instances: List[Dict[str, object]],
+    account_id: int = 0,
+    account_name: str = "",
+    vendor: str = "tencent",
+) -> Dict[str, int]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return {"upserted": 0, "tagged": 0}
+    from .db_ledger import upsert_cloud_instances as _fn
+
+    return _fn(_ADAPTER._connect, instances=instances, account_id=account_id, account_name=account_name, vendor=vendor)
+
+
+def list_cloud_instances(
+    lifecycle_status: Optional[str] = None,
+    account_id: Optional[int] = None,
+    product_type: Optional[str] = None,
+    vendor: str = "tencent",
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_cloud_instances as _fn
+
+    return _fn(
+        _ADAPTER._connect,
+        lifecycle_status=lifecycle_status,
+        account_id=account_id,
+        product_type=product_type,
+        vendor=vendor,
+    )
+
+
+def get_cloud_instance(instance_id: str) -> Optional[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return None
+    from .db_ledger import get_cloud_instance as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id)
+
+
+def update_cloud_instance_status(instance_id: str, status: str, raw_status: Optional[str] = None) -> bool:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return False
+    from .db_ledger import update_cloud_instance_status as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id, status=status, raw_status=raw_status)
+
+
+def mark_cloud_instance_released(
+    instance_id: str,
+    released_at: Optional[str] = None,
+    account_id: int = 0,
+    product_name: str = "",
+) -> None:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return
+    from .db_ledger import mark_cloud_instance_released as _fn
+
+    _fn(
+        _ADAPTER._connect,
+        instance_id=instance_id,
+        released_at=released_at,
+        account_id=account_id,
+        product_name=product_name,
+    )
+
+
+def backfill_retired_instances_from_billing() -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import backfill_retired_instances_from_billing as _fn
+
+    return _fn(_ADAPTER._connect)
+
+
+def upsert_instance_metrics(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_instance_metrics as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def upsert_instance_event(event: Dict[str, object]) -> bool:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return False
+    from .db_ledger import upsert_instance_event as _fn
+
+    return _fn(_ADAPTER._connect, event=event)
+
+
+def upsert_billing_records(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_billing_records as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def upsert_order_records(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_order_records as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def upsert_business_usage_daily(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_business_usage_daily as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def record_sync_watermark(
+    stream_name: str,
+    ok: bool,
+    window: str = "",
+    row_count: int = 0,
+    duration_ms: int = 0,
+    cursor: str = "",
+    error: str = "",
+) -> Dict[str, object]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return {"stream_name": stream_name, "ok": ok, "consecutive_failures": 0, "should_alert": False}
+    from .db_ledger import record_sync_watermark as _fn
+
+    return _fn(
+        _ADAPTER._connect,
+        stream_name=stream_name,
+        ok=ok,
+        window=window,
+        row_count=row_count,
+        duration_ms=duration_ms,
+        cursor=cursor,
+        error=error,
+    )
+
+
+def list_sync_watermarks() -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_sync_watermarks as _fn
+
+    return _fn(_ADAPTER._connect)
+
+
+def get_sync_watermark(stream_name: str) -> Optional[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return None
+    from .db_ledger import get_sync_watermark as _fn
+
+    return _fn(_ADAPTER._connect, stream_name=stream_name)
+
+
+def list_instance_metrics(
+    instance_id: Optional[str] = None,
+    metric_name: Optional[str] = None,
+    period: Optional[int] = None,
+    start_ts: Optional[str] = None,
+    end_ts: Optional[str] = None,
+    limit: int = 288,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_instance_metrics as _fn
+
+    return _fn(
+        _ADAPTER._connect,
+        instance_id=instance_id,
+        metric_name=metric_name,
+        period=period,
+        start_ts=start_ts,
+        end_ts=end_ts,
+        limit=limit,
+    )
+
+
+def list_latest_instance_metrics_snapshot(period: int = 300) -> Dict[str, Dict[str, Dict[str, object]]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return {}
+    from .db_ledger import list_latest_instance_metrics_snapshot as _fn
+
+    return _fn(_ADAPTER._connect, period=period)
+
+
+def list_instance_events(
+    instance_id: Optional[str] = None,
+    event_status: Optional[int] = None,
+    limit: int = 100,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_instance_events as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id, event_status=event_status, limit=limit)
+
+
+def list_billing_records(
+    billing_month: Optional[str] = None,
+    source_api: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    day: Optional[str] = None,
+    limit: int = 200,
+    include_raw: bool = False,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_billing_records as _fn
+
+    return _fn(
+        _ADAPTER._connect,
+        billing_month=billing_month,
+        source_api=source_api,
+        resource_id=resource_id,
+        day=day,
+        limit=limit,
+        include_raw=include_raw,
+    )
+
+
+def summarize_billing_by_month(billing_month: Optional[str] = None) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import summarize_billing_by_month as _fn
+
+    return _fn(_ADAPTER._connect, billing_month=billing_month)
+
+
+def summarize_daily_bill_detail(day: str, account_id: Optional[int] = None) -> Dict[str, object]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return {"day": day, "account_id": account_id, "record_count": 0, "resource_count": 0, "total_cost": 0.0, "by_action": []}
+    from .db_ledger import summarize_daily_bill_detail as _fn
+
+    return _fn(_ADAPTER._connect, day=day, account_id=account_id)
+
+
+def list_order_records(account_id: Optional[int] = None, limit: int = 100) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_order_records as _fn
+
+    return _fn(_ADAPTER._connect, account_id=account_id, limit=limit)
+
+
+def list_business_usage_daily(
+    instance_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 90,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_business_usage_daily as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id, start_date=start_date, end_date=end_date, limit=limit)
+
+
+def upsert_server_log_daily(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_server_log_daily as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def upsert_server_log_archives(rows: List[Dict[str, object]]) -> int:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return 0
+    from .db_ledger import upsert_server_log_archives as _fn
+
+    return _fn(_ADAPTER._connect, rows=rows)
+
+
+def list_server_log_daily(
+    instance_id: Optional[str] = None,
+    category: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 2000,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_server_log_daily as _fn
+
+    return _fn(
+        _ADAPTER._connect,
+        instance_id=instance_id,
+        category=category,
+        start_date=start_date,
+        end_date=end_date,
+        limit=limit,
+    )
+
+
+def list_server_log_archives(instance_id: Optional[str] = None) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import list_server_log_archives as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id)
+
+
+def summarize_server_logs_by_date(
+    instance_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> List[Dict[str, object]]:
+    if not isinstance(_ADAPTER, SQLiteAdapter):
+        return []
+    from .db_ledger import summarize_server_logs_by_date as _fn
+
+    return _fn(_ADAPTER._connect, instance_id=instance_id, start_date=start_date, end_date=end_date)

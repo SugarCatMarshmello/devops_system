@@ -1,0 +1,11 @@
+{
+  "_comment": "腾讯云在用实例人工业务标识映射模板（M6 规范：禁止以 IP 作为数据库唯一键；真实公网 IP 映射请存放于 config/tencent_business_tags.local.json，已被 .gitignore 忽略）",
+  "ip_mappings": {
+    "203.0.113.10": {
+      "business_tag": "thewake",
+      "purpose": "TheWake 生产（ModelHub）",
+      "expected_hostname": "thewake",
+      "online_date": "2026-11-05"
+    }
+  }
+}

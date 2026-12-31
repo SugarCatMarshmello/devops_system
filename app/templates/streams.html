@@ -1,0 +1,631 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <span class="page-eyebrow">Tencent Cloud Streams</span>
+    <h1 class="page-title">数据流台账</h1>
+    <p class="page-subtitle">
+      数据来源：实例生命周期事件 + 性能指标（5 分钟轮询 / 186 天日归档）+ 租用与费用流水（费用中心）+ 业务调用量（自有平台数据库只读汇总）。
+    </p>
+  </div>
+  <div class="form-inline">
+    <a class="btn btn-primary" href="/logs-overview">服务器日志留存总览</a>
+    <a class="btn btn-ghost" href="/assets?vendor=tencent">返回资产中心</a>
+    {% if is_admin %}
+    <a class="btn btn-ghost" href="/config">流参数配置</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if message %}
+{% set is_warn = ('失败' in message) or ('差异' in message) or ('跳过' in message) or ('错误' in message) %}
+<div class="alert{% if is_warn %} alert-warn{% endif %}" role="{% if is_warn %}alert{% else %}status{% endif %}">{{ message }}</div>
+{% endif %}
+
+<section class="bento" aria-label="腾讯云四流监控看板">
+  <div class="bento-card bento-span-3">
+    <div class="bento-label">在用实例</div>
+    <div class="bento-value">{{ overview.instance_counts.active }}</div>
+    <div class="bento-meta">
+      CVM 云服务器 {{ overview.instance_counts.active_cvm }} 台 · Lighthouse 轻量 {{ overview.instance_counts.active_lighthouse }} 台
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-3">
+    <div class="bento-label">已退租历史实例</div>
+    <div class="bento-value">{{ overview.instance_counts.retired }}</div>
+    <div class="bento-meta">由 2026-06 起历史账单与订单自动提取建档，永久保留在台账主表。</div>
+  </div>
+
+  <div class="bento-card bento-span-3 lake">
+    <div class="bento-label">事件接入模式</div>
+    <div class="bento-value bento-value-compact">
+      {% if overview.enable_event_fallback %}5 分钟差量巡检{% else %}仅 Webhook{% endif %}
+    </div>
+    <div class="bento-meta">
+      Webhook 接收端：{% if overview.webhook_enabled %}已启用令牌鉴权{% else %}默认关闭保护态{% endif %}
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-3">
+    <div class="bento-label">当日 L3 明细扣费 ({{ daily_billing.day }})</div>
+    <div class="bento-value bento-value-compact">{{ '%.2f'|format(daily_billing.total_cost) }} CNY</div>
+    <div class="bento-meta">共 {{ daily_billing.record_count }} 笔明细，涉及 {{ daily_billing.resource_count }} 项资源。</div>
+  </div>
+
+  <!-- 阶段三 M5：2026H2 历史回填与归档报告下载区 -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="bento-label">2026H2 Historical Backfill (M5)</div>
+    <h2 class="bento-heading">2026-06 至 2026-12 历史数据幂等回填与对账报告</h2>
+    <div class="bento-meta">
+      一键回填 2026H2 逐月资源汇总与订单（自动提取已退租实例导出 <code>assets_backfill_2026H2.csv</code>）、现存实例 186 天日粒度指标（自动跳过已销毁实例）以及 TheWake 业务调用量只读日汇总，支持反复幂等重跑。
+    </div>
+
+    <div class="toolbar" style="margin-top: 16px;">
+      {% if is_admin %}
+      <form method="post" action="/streams/run" data-loading-form="1" class="form-inline">
+        <input type="hidden" name="task_name" value="backfill_2026h2">
+        <button class="btn btn-primary btn-sm" type="submit" data-loading-button="1">
+          <span class="btn-label">执行 2026-06 ~ 2026-12 全量幂等回填 (M5)</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+        </button>
+      </form>
+      {% endif %}
+
+      <div class="form-inline" style="flex-wrap: wrap; gap: 10px;">
+        {% if backfill_artifacts and backfill_artifacts.files %}
+          {% for f in backfill_artifacts.files %}
+          <a class="btn btn-ghost btn-sm" href="/api/ledger/exports/{{ f.filename }}" download title="{{ f.title }}（更新于 {{ f.updated_at }}）">
+            下载 {{ f.filename }}
+          </a>
+          {% endfor %}
+        {% else %}
+          <span class="badge badge-soft">尚未生成回填 CSV / 报告（执行一次回填或 CLI 命令后即可在此直接下载）</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- 四流水位与手动触发控制台 -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="bento-label">Sync Watermarks</div>
+    <h2 class="bento-heading">四条数据流水位与连续失败监控</h2>
+    <div class="bento-meta">
+      所有任务均采用 UPSERT 幂等写入；任一数据流连续 3 次同步失败将自动通过飞书群机器人与 SMTP 邮件告警。
+    </div>
+
+    {% if is_admin %}
+    <div class="toolbar" style="margin-top: 16px; margin-bottom: 16px;">
+      <div class="form-inline" style="flex-wrap: wrap; gap: 10px;">
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="events_fallback">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">立即巡检实例状态差量 (M3)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="metrics">
+          <button class="btn btn-accent btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">立即拉取 5 分钟性能指标 (M2)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="billing_detail">
+          <input type="hidden" name="day" value="{{ selected_day }}">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">同步 L3 账单明细 (M4.1)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="billing_monthly">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">同步月度资源汇总 (M4.2)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="orders">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">同步订单流水 (M4.3)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="reconcile">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">生成当月对账差异报告 (M4.4)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <form method="post" action="/streams/run" data-loading-form="1" style="display:inline;">
+          <input type="hidden" name="task_name" value="usage">
+          <button class="btn btn-ghost btn-sm" type="submit" data-loading-button="1">
+            <span class="btn-label">只读同步业务调用量 (流4)</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>数据流</th>
+            <th>健康状态</th>
+            <th>最近拉取窗口</th>
+            <th>本轮条数 / 耗时</th>
+            <th>最近成功时间</th>
+            <th>连续失败 / 错误摘要</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for s in overview.streams %}
+          <tr>
+            <td class="cell-strong">
+              <div class="cell-stack">
+                <div class="cell-primary">{{ s.label }}</div>
+                <div class="cell-secondary cell-mono">{{ s.stream_name }}</div>
+              </div>
+            </td>
+            <td>
+              {% if s.status == 'ok' %}
+              <span class="badge badge-ok">正常</span>
+              {% elif s.status == 'alert' %}
+              <span class="badge badge-danger">告警 (&ge;3次失败)</span>
+              {% elif s.status == 'warn' %}
+              <span class="badge badge-warn">重试中 ({{ s.consecutive_failures }})</span>
+              {% else %}
+              <span class="badge badge-soft">待首次运行</span>
+              {% endif %}
+            </td>
+            <td class="cell-mono">{{ s.last_window or '-' }}</td>
+            <td class="cell-muted">{{ s.last_row_count }} 条 · {{ s.last_duration_ms }} ms</td>
+            <td class="cell-mono">{{ s.last_success_time or '-' }}</td>
+            <td class="cell-muted">
+              {% if s.consecutive_failures > 0 %}
+                失败 {{ s.consecutive_failures }} 次：{{ s.last_error or '-' }}
+              {% else %}
+                0 次
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 腾讯云规范化台账与实时指标快照 -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="bento-label">Cloud Instance Ledger &amp; Telemetry</div>
+    <h2 class="bento-heading">腾讯云实例台账与最新监控指标快照</h2>
+    <div class="bento-meta">
+      以官方实例 ID（<code>ins-*</code> / <code>lhins-*</code>）为唯一主键；点击右侧“曲线与流水”可查看单机 5 分钟 / 186 天监控趋势图、历史费用明细与业务 Token 用量。
+    </div>
+
+    <div class="toolbar" style="margin-top: 16px; margin-bottom: 16px;">
+      <div class="form-inline">
+        <a class="btn {% if not selected_lifecycle %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/streams?day={{ selected_day }}">全部实例 ({{ overview.instance_counts.total }})</a>
+        <a class="btn {% if selected_lifecycle == '在用' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/streams?lifecycle=在用&day={{ selected_day }}">在用 ({{ overview.instance_counts.active }})</a>
+        <a class="btn {% if selected_lifecycle == '已退租' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/streams?lifecycle=已退租&day={{ selected_day }}">已退租 ({{ overview.instance_counts.retired }})</a>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table" id="streamsInstanceTable">
+        <thead>
+          <tr>
+            <th>实例 ID / 名称</th>
+            <th>业务标识</th>
+            <th>产品 / 地域 / 规格</th>
+            <th>公网 / 内网 IP</th>
+            <th>生命周期 / 状态</th>
+            <th>CPU / 内存 / 负载</th>
+            <th>公网出 / 入带宽</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for inst in instances %}
+          {% set m = inst.metrics or {} %}
+          <tr data-stream-instance-id="{{ inst.instance_id }}">
+            <td>
+              <div class="cell-stack">
+                <div class="cell-primary cell-mono">{{ inst.instance_id }}</div>
+                <div class="cell-secondary">{{ inst.name or '-' }} · 账号#{{ inst.account_id }}</div>
+              </div>
+            </td>
+            <td>
+              {% if inst.business_tag %}
+                <span class="badge badge-ok">{{ inst.business_tag }}</span>
+                <div class="cell-secondary">{{ inst.business_desc or '' }}</div>
+              {% else %}
+                <span class="cell-muted">-</span>
+              {% endif %}
+            </td>
+            <td class="cell-muted">
+              <div class="cell-stack">
+                <div class="cell-primary">{{ (inst.product_type or '-')|upper }} · {{ inst.region or '-' }}</div>
+                <div class="cell-secondary">
+                  {% if inst.cpu and inst.mem %}{{ inst.cpu }}C {{ inst.mem }}G{% else %}-{% endif %}
+                  {% if inst.billing_mode %} · {{ inst.billing_mode }}{% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="cell-mono">
+              <div class="cell-stack">
+                <div class="cell-primary">{{ inst.public_ip or '-' }}</div>
+                <div class="cell-secondary">{{ inst.private_ip or '-' }}</div>
+              </div>
+            </td>
+            <td>
+              {% if inst.lifecycle_status == '在用' %}
+                <span class="badge badge-ok">在用</span>
+              {% else %}
+                <span class="badge badge-soft">已退租</span>
+              {% endif %}
+              <span class="cell-muted">· {{ inst.status }}</span>
+              {% if inst.released_at %}
+              <div class="cell-secondary">退租: {{ inst.released_at }}</div>
+              {% elif inst.acquired_month %}
+              <div class="cell-secondary">首笔月: {{ inst.acquired_month }}</div>
+              {% elif inst.expired_time %}
+              <div class="cell-secondary">到期: {{ inst.expired_time }}</div>
+              {% endif %}
+            </td>
+            <td class="cell-mono">
+              {% if m.get('CpuUsage') or m.get('MemUsage') %}
+                CPU {{ '%.1f%%'|format(m['CpuUsage']['value_avg']) if m.get('CpuUsage') and m['CpuUsage']['value_avg'] is not none else '--' }}
+                / Mem {{ '%.1f%%'|format(m['MemUsage']['value_avg']) if m.get('MemUsage') and m['MemUsage']['value_avg'] is not none else '--' }}
+                <div class="cell-secondary">
+                  Load: {{ '%.2f'|format(m['CpuLoadavg']['value_avg']) if m.get('CpuLoadavg') and m['CpuLoadavg']['value_avg'] is not none else '--' }}
+                </div>
+              {% else %}
+                <span class="cell-muted">暂无采样</span>
+              {% endif %}
+            </td>
+            <td class="cell-mono">
+              {% if m.get('WanOutBandwidth') or m.get('WanInBandwidth') %}
+                出 {{ '%.3f'|format(m['WanOutBandwidth']['value_avg']) if m.get('WanOutBandwidth') and m['WanOutBandwidth']['value_avg'] is not none else '--' }} Mbps
+                <div class="cell-secondary">
+                  入 {{ '%.3f'|format(m['WanInBandwidth']['value_avg']) if m.get('WanInBandwidth') and m['WanInBandwidth']['value_avg'] is not none else '--' }} Mbps
+                </div>
+              {% else %}
+                <span class="cell-muted">--</span>
+              {% endif %}
+            </td>
+            <td>
+              <button class="btn btn-ghost btn-sm" type="button" data-open-stream-detail="{{ inst.instance_id }}">
+                曲线与流水
+              </button>
+            </td>
+          </tr>
+        {% endfor %}
+        {% if not instances %}
+          <tr>
+            <td colspan="8" class="cell-empty">台账暂无实例记录，请先配置腾讯云只读凭证并在“资产中心”同步或执行上方回填。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 流 1：生命周期事件记录 -->
+  <div class="bento-card bento-span-7 bento-surface-static">
+    <div class="bento-label">Lifecycle Events</div>
+    <h2 class="bento-heading">实例生命周期与状态变更事件</h2>
+    <div class="bento-meta">汇总 EventBridge 回调（CloudEvents 1.0 / 告警回调）及 5 分钟状态差量合成事件。</div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>发生时间</th>
+            <th>实例</th>
+            <th>事件类型</th>
+            <th>级别 / 来源</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for ev in recent_events %}
+          <tr>
+            <td class="cell-mono">{{ ev.occur_time }}</td>
+            <td>
+              <div class="cell-stack">
+                <div class="cell-primary cell-mono">{{ ev.instance_id }}</div>
+                <div class="cell-secondary">{{ ev.business_tag or ev.instance_name or '-' }}</div>
+              </div>
+            </td>
+            <td class="cell-strong">{{ ev.event_type }}</td>
+            <td>
+              {% if ev.event_status == 1 %}
+                <span class="badge badge-danger">异常</span>
+              {% else %}
+                <span class="badge badge-ok">正常/恢复</span>
+              {% endif %}
+              <span class="cell-secondary">· {{ ev.source }}</span>
+            </td>
+          </tr>
+        {% endfor %}
+        {% if not recent_events %}
+          <tr>
+            <td colspan="4" class="cell-empty">暂无生命周期事件记录。实例发生启停或异常状态跃迁时将在此展示。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 流 4：自有平台业务调用量日汇总 -->
+  <div class="bento-card bento-span-5 bento-surface-static">
+    <div class="bento-label">Business API Usage</div>
+    <h2 class="bento-heading">业务调用量日汇总 (TheWake)</h2>
+    <div class="bento-meta">从自有平台生产库严格只读聚合 <code>usage_records</code>，挂载至 <code>thewake</code> 实例。</div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>日期</th>
+            <th>挂载实例</th>
+            <th>调用次数</th>
+            <th>Token 总量</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for u in usage_daily %}
+          <tr>
+            <td class="cell-mono">{{ u.date }}</td>
+            <td class="cell-mono">{{ u.business_tag or u.instance_id }}</td>
+            <td class="cell-strong">{{ u.call_count }}</td>
+            <td class="cell-mono">{{ u.total_tokens }}</td>
+          </tr>
+        {% endfor %}
+        {% if not usage_daily %}
+          <tr>
+            <td colspan="4" class="cell-empty">
+              {% if overview.thewake_pg_configured %}
+                尚未执行同步，可点击上方“只读同步业务调用量”立即聚合。
+              {% else %}
+                尚未配置 <code>THEWAKE_PG_DSN</code>（或可在本地运行一键回填脚本通过本机 SSH 只读聚合）。
+              {% endif %}
+            </td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 流 3：费用对账与订单流水 -->
+  <div class="bento-card bento-span-6 bento-surface-static">
+    <div class="bento-label">Monthly Billing Summary</div>
+    <h2 class="bento-heading">月度账单对账概览</h2>
+    <div class="bento-meta">对比 30 分钟 L3 明细（detail）与日结月资源汇总（resource_summary），支持核查某日扣费总额。</div>
+
+    <form class="form-inline" method="get" action="/streams" style="margin-top: 14px; margin-bottom: 14px;">
+      {% if selected_lifecycle %}
+      <input type="hidden" name="lifecycle" value="{{ selected_lifecycle }}">
+      {% endif %}
+      <input class="input" type="date" name="day" value="{{ selected_day }}" aria-label="选择核对日期">
+      <button class="btn btn-ghost btn-sm" type="submit">核对该日 L3 扣费</button>
+    </form>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>账单月份</th>
+            <th>账号</th>
+            <th>数据源</th>
+            <th>记录数 / 资源数</th>
+            <th>折后合计 (CNY)</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for b in monthly_billing %}
+          <tr>
+            <td class="cell-mono">{{ b.billing_month }}</td>
+            <td>#{{ b.account_id }}</td>
+            <td><span class="badge badge-soft">{{ b.source_api }}</span></td>
+            <td class="cell-muted">{{ b.record_count }} 笔 / {{ b.resource_count }} 项</td>
+            <td class="cell-strong cell-mono">{{ '%.4f'|format(b.total_cost) }}</td>
+          </tr>
+        {% endfor %}
+        {% if not monthly_billing %}
+          <tr>
+            <td colspan="5" class="cell-empty">暂无账单记录。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="bento-card bento-span-6 bento-surface-static">
+    <div class="bento-label">Order Stream (T+2 Window)</div>
+    <h2 class="bento-heading">近期订单流水</h2>
+    <div class="bento-meta">采用“水位 + 3 天回看窗口”自动容忍包年包月订单 T+1 ~ T+2 出账延迟。</div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>订单号</th>
+            <th>交易类型 / 时长</th>
+            <th>状态</th>
+            <th>金额 (CNY)</th>
+            <th>创建时间</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for o in recent_orders %}
+          <tr>
+            <td class="cell-mono">{{ o.deal_id }}</td>
+            <td>{{ o.deal_type or '-' }} {% if o.time_span %}({{ o.time_span }}){% endif %}</td>
+            <td><span class="badge badge-soft">{{ o.status or '-' }}</span></td>
+            <td class="cell-mono">{{ '%.2f'|format(o.cost) if o.cost is not none else '--' }}</td>
+            <td class="cell-mono">{{ o.create_time or '-' }}</td>
+          </tr>
+        {% endfor %}
+        {% if not recent_orders %}
+          <tr>
+            <td colspan="5" class="cell-empty">暂无订单流水记录。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 后台定时任务调度清单 -->
+  <div class="bento-card bento-span-12 bento-surface-static">
+    <div class="bento-label">APScheduler Matrix</div>
+    <h2 class="bento-heading">后台定时调度队列</h2>
+    <div class="bento-meta">内置并发防重（<code>max_instances=1</code>）与错峰控制。</div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>任务 ID</th>
+            <th>任务说明</th>
+            <th>触发规则</th>
+            <th>下次计划执行时间</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for job in scheduled_jobs %}
+          <tr>
+            <td class="cell-mono">{{ job.id }}</td>
+            <td class="cell-strong">{{ job.name }}</td>
+            <td class="cell-mono">{{ job.trigger }}</td>
+            <td class="cell-mono">{{ job.next_run_time }}</td>
+          </tr>
+        {% endfor %}
+        {% if not scheduled_jobs %}
+          <tr>
+            <td colspan="4" class="cell-empty">调度器尚未启动（Web 服务启动后自动注册全部队列）。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 自然有机风单实例四流全景弹窗（SVG 性能曲线 + 费用流水 + 事件时间线 + 业务 Token 用量） -->
+<div class="modal" id="instanceStreamModal" hidden>
+  <div class="modal-backdrop" data-stream-modal-close="1"></div>
+  <div class="modal-dialog modal-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="streamModalTitle">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="streamModalTitle">实例四流全景档案</div>
+        <div class="modal-sub" id="streamModalSub">—</div>
+      </div>
+      <button class="btn btn-ghost btn-icon" type="button" data-stream-modal-close="1" aria-label="关闭实例四流详情">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid" id="streamInstanceMetaGrid"></div>
+
+      <!-- 性能监控 SVG 曲线面板 -->
+      <div class="organic-chart-box" style="margin-top: 24px;">
+        <div class="organic-chart-head">
+          <div>
+            <div class="bento-label">Monitor Telemetry</div>
+            <h3 class="organic-section-title">云监控性能趋势曲线</h3>
+          </div>
+          <div class="form-inline">
+            <select id="streamChartPeriod" class="input select select-compact" aria-label="选择监控粒度">
+              <option value="300" selected>实时 5 分钟粒度 (Period=300)</option>
+              <option value="86400">186 天历史日粒度 (Period=86400)</option>
+            </select>
+            <select id="streamChartMetric" class="input select select-compact" aria-label="选择监控指标">
+              <option value="CpuUsage" selected>CPU 使用率 (CpuUsage %)</option>
+              <option value="MemUsage">内存使用率 (MemUsage %)</option>
+              <option value="CpuLoadavg">系统负载 (CpuLoadavg)</option>
+              <option value="WanOutBandwidth">公网出带宽 (WanOutBandwidth Mbps)</option>
+              <option value="WanInBandwidth">公网入带宽 (WanInBandwidth Mbps)</option>
+              <option value="DiskUsage">磁盘使用率 (DiskUsage %)</option>
+              <option value="TcpCurrEstab">TCP 连接数 (TcpCurrEstab)</option>
+            </select>
+          </div>
+        </div>
+        <div id="streamChartStats" class="organic-chart-stats">正在加载采样点...</div>
+        <div id="streamChartSvgWrap" class="organic-svg-wrap" aria-live="polite"></div>
+      </div>
+
+      <!-- 关联业务调用量（仅当该实例有流 4 数据时展示） -->
+      <div id="streamUsageSection" class="organic-subpanel" hidden>
+        <div class="bento-label">Business API Usage</div>
+        <h3 class="organic-section-title">关联自有平台业务调用量日趋势</h3>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table class="table" style="min-width: 520px;">
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>API 调用次数</th>
+                <th>Token 总消耗</th>
+              </tr>
+            </thead>
+            <tbody id="streamUsageTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 历史租用与费用流水 -->
+      <div class="organic-subpanel">
+        <div class="bento-label">Billing &amp; Tenancy</div>
+        <h3 class="organic-section-title">该实例租用与费用流水</h3>
+        <div id="streamBillingSummary" class="bento-meta" style="margin-top: 4px;"></div>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table class="table" style="min-width: 560px;">
+            <thead>
+              <tr>
+                <th>账单月份 / 扣费时间</th>
+                <th>来源</th>
+                <th>交易类型</th>
+                <th>产品</th>
+                <th>折后金额 (CNY)</th>
+              </tr>
+            </thead>
+            <tbody id="streamBillingTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 生命周期事件 -->
+      <div class="organic-subpanel">
+        <div class="bento-label">Lifecycle Events</div>
+        <h3 class="organic-section-title">该实例生命周期事件记录</h3>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table class="table" style="min-width: 560px;">
+            <thead>
+              <tr>
+                <th>发生时间</th>
+                <th>事件类型</th>
+                <th>状态</th>
+                <th>来源</th>
+              </tr>
+            </thead>
+            <tbody id="streamEventsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="detail-actions">
+        <a class="btn btn-ghost btn-sm" id="streamRawApiLink" href="#" target="_blank" rel="noreferrer">查看 JSON 档案</a>
+        <button class="btn btn-primary btn-sm" type="button" data-stream-modal-close="1">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

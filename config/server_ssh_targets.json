@@ -1,0 +1,36 @@
+{
+  "_comment": "服务器 SSH 只读日志摸底与脱敏归档配置模板。部署时请复制为 config/server_ssh_targets.local.json（已加入 .gitignore）并填入真实公网 IP、端口、用户名与私钥路径。",
+  "defaults": {
+    "ssh_port": 22,
+    "ssh_user": "ubuntu",
+    "ssh_key_path": "",
+    "connect_timeout_sec": 10,
+    "command_timeout_sec": 120,
+    "app_dirs": [
+      "/opt",
+      "/srv",
+      "/data",
+      "/var/www",
+      "/home",
+      "/var/log/supervisor"
+    ]
+  },
+  "servers": [
+    {
+      "instance_id": "lhins-example01",
+      "business_tag": "thewake",
+      "name": "thewake-prod",
+      "role": "TheWake 生产（ModelHub 算力调度与应用）",
+      "product_type": "lighthouse",
+      "region": "ap-shanghai",
+      "created_date": "2026-11-05",
+      "public_ip": "203.0.113.10",
+      "ssh_host": "203.0.113.10",
+      "ssh_port": 22,
+      "ssh_user": "ubuntu",
+      "ssh_key_path": "",
+      "app_dirs": ["/opt/new/thewake", "/opt", "/data", "/srv", "/home"],
+      "enabled": true
+    }
+  ]
+}

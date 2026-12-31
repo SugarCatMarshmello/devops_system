@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <mask id="pebble-notch">
+      <rect width="64" height="64" fill="#ffffff" />
+      <path
+        d="M51 43C56.5 43 60 46.8 60 52C60 57 56 60 51.5 60C46.5 60 43 56.5 43 51.2C43 46.5 46.5 43 51 43Z"
+        fill="#000000"
+        stroke="#000000"
+        stroke-width="4.8"
+        stroke-linejoin="round"
+      />
+    </mask>
+  </defs>
+  <!-- Natural Organic Sage Pebble (#8b9d77) -->
+  <g mask="url(#pebble-notch)">
+    <path
+      d="M35 3C50 3 59 13 59 28C59 44 48 59 30 59C13 59 3 48 3 33C3 15 17 3 35 3Z"
+      fill="#8b9d77"
+    />
+    <!-- Warm Cream Cloud Emblem (#faf6f1) -->
+    <path
+      d="M19 40.5C14.8 40.5 12 37.5 12 33.6C12 30 14.5 27.1 18.1 26.7C19.6 21.2 24.6 17.5 30.6 17.5C36.8 17.5 41.8 21.6 43 27.3C46.7 27.8 49.5 30.8 49.5 34.5C49.5 38.1 46.6 40.5 42.5 40.5H19Z"
+      fill="#faf6f1"
+    />
+    <!-- Subtle Asset Ledger Line -->
+    <rect x="20" y="45" width="17" height="3.2" rx="1.6" fill="#faf6f1" fill-opacity="0.55" />
+  </g>
+  <!-- Terracotta Organic Accent Pebble (#d4a373) echoing .brand-mark::after -->
+  <path
+    d="M51 43C56.5 43 60 46.8 60 52C60 57 56 60 51.5 60C46.5 60 43 56.5 43 51.2C43 46.5 46.5 43 51 43Z"
+    fill="#d4a373"
+  />
+</svg>
